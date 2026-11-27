@@ -79,6 +79,7 @@ def read_settings(path):
         "awg_bin": (str,),
         "hosts": (bool,),
         "conntrack_bin": (str,),
+        "conntrack_on_host": (bool,),
         "interval": (int,),
         "retention_days": (int,),
         "labels": (str, type(None)),
@@ -107,6 +108,8 @@ def parse_args():
     parser.add_argument("--awg-bin", default="awg")
     parser.add_argument("--hosts", action="store_true", help="collect destination IPs from conntrack snapshots")
     parser.add_argument("--conntrack-bin", default="conntrack")
+    parser.add_argument("--conntrack-on-host", action="store_true",
+                        help="use the host's conntrack in the AWG container's network namespace")
     parser.add_argument("--interval", type=int, default=15)
     parser.add_argument("--retention-days", type=int, default=30)
     parser.add_argument("--labels", type=Path, help="JSON file mapping VPN addresses or peer keys to names")
@@ -123,6 +126,8 @@ def parse_args():
         parser.error("Polling interval must be 1 to 60 seconds and retention at least 7 days.")
     if not 0 <= args.port <= 65535 or (args.check_config and args.port == 0):
         parser.error("Invalid dashboard port.")
+    if args.conntrack_on_host and not (args.hosts and args.container):
+        parser.error("--conntrack-on-host requires --hosts and --container.")
     return args
 
 

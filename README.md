@@ -69,7 +69,9 @@ Example history displayed by the dashboard. The English and Russian screenshots 
 
 ## Destination IP tracking
 
-Set `"hosts": true` in the JSON settings to collect IPv4 and IPv6 destinations. This requires `conntrack` and `net.netfilter.nf_conntrack_acct=1` in the network namespace where traffic from the VPN clients is tracked. If you set `container`, the collector runs `conntrack` inside that container.
+Set `"hosts": true` in the JSON settings to collect IPv4 and IPv6 destinations. This requires `conntrack` and `net.netfilter.nf_conntrack_acct=1` in the network namespace where traffic from the VPN clients is tracked.
+
+With a Docker installation, you can use `conntrack` from the host by setting `"conntrack_on_host": true`. Install `conntrack`, `nsenter`, and `sysctl` on the host. The collector enters the AWG container's network namespace and enables byte accounting when that namespace changes. With `conntrack_on_host` disabled, the collector runs `conntrack` inside the container.
 
 The dashboard displays destination IPs. It estimates active time from changes in byte counters. Short flows can fall between conntrack snapshots, so the destination totals can differ from the overall AWG counters.
 
@@ -87,6 +89,7 @@ The dashboard displays destination IPs. It estimates active time from changes in
 | `labels` | — | Absolute path to a JSON object mapping VPN addresses or peer public keys to display names |
 | `awg_bin` | `awg` | AmneziaWG command |
 | `conntrack_bin` | `conntrack` | Conntrack command |
+| `conntrack_on_host` | `false` | Use the host's conntrack in the AWG container's network namespace |
 
 For manual operation on the VPS, run `python3 main.py --config settings.json`. Use `python3 main.py --help` to see the command-line options.
 
