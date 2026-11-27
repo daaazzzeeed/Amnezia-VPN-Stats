@@ -1,5 +1,5 @@
 import { hostColors } from "./colors.js";
-import { byId, legendLabel, setButtons, shareIndicator } from "./dom.js";
+import { byId, legendLabel, shareIndicator } from "./dom.js";
 import { destinationName, evidenceName, formatBytes, formatDuration, formatNumber, text } from "./language.js";
 
 function destinationRow(service, chartHosts, hostBytes, isSelected) {
@@ -42,21 +42,28 @@ export function renderDestinations(report, { search, sort, direction, mode, char
   const { services, ranking, chart_groups, host_bytes, hosts_enabled } = report;
   const hasHosts = report.stats.host.destinations > 0;
   const hasResults = services.length > 0;
-  byId("sort").hidden = !hasHosts;
-  byId("ranking-search").hidden = !hasHosts && !search;
+  const sortControl = byId("sort");
+  sortControl.disabled = !hasHosts;
+  sortControl.value = sort;
+  byId("destination-search").disabled = !hasHosts && !search;
   byId("ranking-table").hidden = !hasResults;
   byId("ranking-empty").hidden = hasResults;
   const empty = ranking.search ? "noDestinationsFound" : hosts_enabled ? "noHosts" : "enableHosts";
   byId("ranking-empty").textContent = text(empty);
   byId("ranking-legacy").hidden = !report.stats.host.legacy;
-  setButtons(byId("sort"), "sort", sort);
 
   const groups = chart_groups[direction];
   const rows = services.map((service) => {
     const selected = mode === "hosts" && chartFocus === service.name;
     return destinationRow(service, groups, host_bytes, selected);
   });
-  byId("ranking-rows").replaceChildren(...rows);
+  const body = byId("ranking-rows");
+  const focused = document.activeElement?.dataset.chartDestination;
+  body.replaceChildren(...rows);
+  if (focused !== undefined) {
+    [...body.querySelectorAll("button")].find((button) => button.dataset.chartDestination === focused)
+      ?.focus({ preventScroll: true });
+  }
   byId("ranking-pages").hidden = !hasResults;
   byId("ranking-prev").disabled = ranking.page <= 1;
   byId("ranking-next").disabled = ranking.page >= ranking.pages;

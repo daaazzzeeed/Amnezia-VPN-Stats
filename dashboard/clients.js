@@ -1,51 +1,33 @@
 import { clientColors } from "./colors.js";
-import { byId, legendLabel, setButtons, shareIndicator } from "./dom.js";
+import { byId, legendLabel, shareIndicator } from "./dom.js";
 import { clientName, formatBytes, formatNumber, text } from "./language.js";
 
-const clientList = byId("client-list");
 const topClientCount = 10;
 let clientSignature = "";
 
-function clientButton({ id, name, address }) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "client";
-  button.dataset.client = id;
-
-  const icon = document.createElement("span");
-  icon.className = "client-icon";
-  icon.setAttribute("aria-hidden", "true");
-  icon.textContent = id ? name.trim().charAt(0).toUpperCase() : "▦";
-
-  const label = document.createElement("span");
-  const title = document.createElement("strong");
-  title.textContent = title.title = name;
-  label.append(title);
-  if (address) {
-    const detail = document.createElement("small");
-    detail.textContent = address.split(",", 1)[0].trim().split("/", 1)[0];
-    detail.title = address;
-    label.append(detail);
-  }
-  button.append(icon, label);
-  return button;
+function optionLabel(client) {
+  const name = clientName(client);
+  const address = client.address.split(",", 1)[0].trim().split("/", 1)[0];
+  return address && address !== name ? `${name} · ${address}` : name;
 }
 
-export function renderClients(clients, selected) {
+export function renderClientFilter(clients, selected) {
+  const filter = byId("client-filter");
   const items = [
-    { id: "", name: text("allClients"), address: "" },
-    ...clients.map((client) => ({ id: client.id, name: clientName(client), address: client.address })),
+    ["", text("allClients")],
+    ...clients.map((client) => [client.id, optionLabel(client)]),
   ];
+  if (selected && !clients.some((client) => client.id === selected)) {
+    items.push([selected, text("clientUnavailable")]);
+  }
   const signature = JSON.stringify(items);
   if (signature !== clientSignature) {
     clientSignature = signature;
-    const focused = document.activeElement?.dataset.client;
-    const buttons = items.map(clientButton);
-    clientList.replaceChildren(...buttons);
-    if (focused !== undefined) buttons.find((button) => button.dataset.client === focused)?.focus();
+    filter.replaceChildren(...items.map(([id, label]) => new Option(label, id)));
   }
-  byId("client-count").textContent = formatNumber(clients.length);
-  setButtons(clientList, "client", selected);
+  if (filter.value !== selected) filter.value = selected;
+  filter.title = filter.selectedOptions[0]?.textContent ?? "";
+  filter.disabled = false;
 }
 
 function clientTrafficRow(client, position, color, total, selected) {
@@ -57,6 +39,7 @@ function clientTrafficRow(client, position, color, total, selected) {
   button.type = "button";
   button.className = "name-button";
   button.dataset.clientTraffic = client.id;
+  button.title = text("showClientReport");
   if (client.id === selected) button.setAttribute("aria-current", "true");
   button.append(legendLabel(clientName(client), color));
   row.insertCell().append(button);
@@ -82,11 +65,12 @@ export function renderClientRanking(report, sort, selected) {
   const body = byId("client-ranking-rows");
   body.replaceChildren(...rows);
   if (focused !== undefined) {
-    [...body.querySelectorAll("button")].find((button) => button.dataset.clientTraffic === focused)?.focus();
+    [...body.querySelectorAll("button")].find((button) => button.dataset.clientTraffic === focused)
+      ?.focus({ preventScroll: true });
   }
   byId("client-ranking-table").hidden = !rows.length;
   byId("client-ranking-empty").hidden = Boolean(rows.length);
   const controls = byId("client-sort");
-  controls.hidden = !rows.length;
-  setButtons(controls, "clientSort", sort);
+  controls.disabled = !rows.length;
+  controls.value = sort;
 }

@@ -4,6 +4,8 @@ Lightweight Python service and web dashboard for monitoring AmneziaWG on a Linux
 
 ## Dashboard
 
+- Switch between Overview, Clients, Destinations, and Diagnostics. The client and time range are in the toolbar on every view. Table sorting and the destination search sit above their results.
+- Your browser remembers the client, time range, search, sorting, and chart options after a reload. Each view also has its own URL fragment, so browser Back and Forward work between views.
 - Rank the top 10 clients by total, incoming, or outgoing traffic. Each row shows both directions and the client's share of total AWG traffic in the selected period. Selecting a client opens its report.
 - Plot all clients together or drill down into one client's traffic. Incoming and outgoing traffic have separate positive scales. The trend line is a weighted moving average over observed intervals.
 - Select a preset from 15 minutes to 7 days, enter a rolling duration, or choose a start and end time.
@@ -73,11 +75,11 @@ The screenshots use sample traffic.
 
 ### Traffic overview
 
-![English dashboard with a shared client timeline, smoothed trend, and client rankings by traffic](docs/screenshots/overview.png)
+![English overview with the client and time range toolbar, section navigation, and the shared client timeline](docs/screenshots/overview.png)
 
-### Client report
+### Client ranking
 
-![Russian dashboard showing one client's six-hour history and destination rankings](docs/screenshots/client.png)
+![Russian Clients view with a six-hour range and a ranking sorted by outgoing traffic](docs/screenshots/client.png)
 
 ### Custom time range
 

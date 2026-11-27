@@ -1,7 +1,25 @@
 import { byId, setButtons } from "./dom.js";
-import { text } from "./language.js";
+import { formatDuration, formatRange, text } from "./language.js";
 
+export const presetPeriods = ["15m", "1h", "6h", "12h", "24h", "7d"];
 const lastSupportedMinute = 253402300740;
+const durationUnits = [604800, 86400, 3600, 60];
+
+function currentMinute() {
+  return Math.ceil(Date.now() / 60000) * 60;
+}
+
+export function savedRange(range) {
+  const { duration, start, end } = range ?? {};
+  if (Number.isSafeInteger(duration) && duration > 0 && duration % 60 === 0 && duration <= currentMinute()) {
+    return { duration };
+  }
+  if (Number.isSafeInteger(start) && Number.isSafeInteger(end)
+      && start >= 0 && start < end && end <= lastSupportedMinute && start % 60 === 0 && end % 60 === 0) {
+    return { start, end };
+  }
+  return null;
+}
 
 function localInputValue(timestamp) {
   const date = new Date(timestamp * 1000);
@@ -9,7 +27,7 @@ function localInputValue(timestamp) {
   return local.toISOString().slice(0, 16);
 }
 
-export function rangePicker(onApply) {
+function rangePicker(onApply) {
   const dialog = byId("range-dialog");
   const modes = byId("range-modes");
   const amount = byId("range-amount");
@@ -31,20 +49,16 @@ export function rangePicker(onApply) {
 
   function readRange() {
     if (mode === "relative") {
-      const count = amount.valueAsNumber;
-      const duration = count * Number(unit.value);
-      const currentMinute = Math.ceil(Date.now() / 60000) * 60;
-      if (!Number.isSafeInteger(count) || count <= 0 || duration > currentMinute) {
-        throw new Error("invalidDuration");
-      }
-      return { duration };
+      const duration = amount.valueAsNumber * Number(unit.value);
+      const range = Number.isSafeInteger(amount.valueAsNumber) ? savedRange({ duration }) : null;
+      if (!range) throw new Error("invalidDuration");
+      return range;
     }
     const start = Date.parse(startInput.value) / 1000;
     const end = Date.parse(endInput.value) / 1000;
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= end || end > lastSupportedMinute) {
-      throw new Error("invalidDates");
-    }
-    return { start, end };
+    const range = savedRange({ start, end });
+    if (!range) throw new Error("invalidDates");
+    return range;
   }
 
   modes.addEventListener("click", (event) => {
@@ -67,13 +81,62 @@ export function rangePicker(onApply) {
   byId("cancel-range").addEventListener("click", () => dialog.close());
 
   return function openRange(report, customRange) {
-    const end = report?.end ?? Math.floor(Date.now() / 60000) * 60;
-    const start = report?.start ?? end - 86400;
+    const end = customRange?.end ?? report?.end ?? currentMinute();
+    const start = customRange?.start ?? report?.start ?? end - 86400;
     startInput.value = localInputValue(start);
     endInput.value = localInputValue(end);
+    if (customRange?.duration) {
+      const seconds = durationUnits.find((value) => customRange.duration % value === 0);
+      unit.value = String(seconds);
+      amount.value = String(customRange.duration / seconds);
+    }
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     byId("range-timezone").textContent = `${text("timezone")} · ${timezone}`;
     selectMode(customRange?.start === undefined ? "relative" : "absolute");
     dialog.showModal();
+  };
+}
+
+export function periodPicker(onSelect, getReport, getCustomRange) {
+  const picker = byId("period-picker");
+  const summary = picker.querySelector("summary");
+  const presets = byId("periods");
+  const openRange = rangePicker((range) => onSelect("custom", range));
+
+  function closePicker() {
+    picker.open = false;
+    summary.focus();
+  }
+
+  presets.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-period]");
+    if (!button) return;
+    closePicker();
+    const period = button.dataset.period;
+    if (period === "custom") openRange(getReport(), getCustomRange());
+    else onSelect(period);
+  });
+  picker.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !picker.open) return;
+    event.preventDefault();
+    closePicker();
+  });
+  picker.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !picker.contains(event.relatedTarget)) picker.open = false;
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (picker.open && !picker.contains(event.target)) picker.open = false;
+  });
+
+  return function renderPeriod(period, customRange) {
+    let caption = text(period);
+    if (period === "custom") {
+      caption = customRange.duration
+        ? formatDuration(customRange.duration) : formatRange(customRange.start, customRange.end);
+    }
+    picker.classList.toggle("absolute-period", period === "custom" && customRange.start !== undefined);
+    byId("period-caption").textContent = caption;
+    summary.title = caption;
+    setButtons(presets, "period", period);
   };
 }

@@ -1,84 +1,118 @@
 import { TrafficChart } from "./chart.js";
-import { renderClientRanking, renderClients } from "./clients.js";
+import { renderClientFilter, renderClientRanking } from "./clients.js";
 import { renderDestinations } from "./destinations.js";
 import { renderDiagnostics } from "./diagnostics.js";
-import { byId, setButtons } from "./dom.js";
+import { byId } from "./dom.js";
+import { loadFilters, saveFilters } from "./filters.js";
 import { clientName, formatBytes, formatClock, formatDuration, preferredLanguage, setLanguage, text } from "./language.js";
-import { rangePicker } from "./range.js";
+import { periodPicker } from "./range.js";
 
-const state = {
-  period: "24h",
-  custom: null,
-  client: "",
-  sort: "bytes",
-  clientSort: "bytes",
-  mode: "clients",
-  direction: "both",
-  search: "",
-  page: 1,
-  chartFocus: "",
-  report: null,
-  failed: false,
+const sectionTitles = {
+  overview: "overview",
+  clients: "clients",
+  destinations: "topHosts",
+  diagnostics: "diagnostics",
 };
+
+const filters = loadFilters();
 const chart = new TrafficChart();
 const language = byId("language");
-const clientList = byId("client-list");
-const periods = byId("periods");
+const clientFilter = byId("client-filter");
 const destinationSearch = byId("destination-search");
+const navigation = byId("section-nav").querySelectorAll("[data-section]");
+const panels = document.querySelectorAll("[data-view]");
+let section;
+let report = null;
+let failed = false;
 let pendingRequest;
 let searchTimeout;
 
-function renderNotice() {
-  const notice = byId("notice");
-  const report = state.report;
-  const errors = [report?.status.message, report?.host_error].filter(Boolean);
-  const message = state.failed ? text("retry") : errors.map(text).join(" ");
-  notice.textContent = message;
-  notice.hidden = !message;
-  notice.classList.toggle("error", Boolean(message));
+function changeFilters(values) {
+  Object.assign(filters, values);
+  saveFilters(filters);
 }
 
-function renderSummary(report, client) {
-  byId("page-title").textContent = client ? clientName(client) : text("overview");
-  let context = text("allClients");
-  if (client) {
-    context = client.handshake
+function renderNotice() {
+  const notice = byId("notice");
+  const errors = [report?.status.message, report?.host_error].filter(Boolean);
+  const message = failed ? text("retry") : errors.map(text).join(" ");
+  notice.textContent = message;
+  notice.hidden = !message;
+}
+
+function renderHeading(client) {
+  const showClient = section === "overview" && Boolean(client);
+  byId("page-title").textContent = showClient ? clientName(client) : text(sectionTitles[section]);
+  const context = byId("context");
+  context.hidden = !showClient;
+  if (showClient) {
+    context.textContent = client.handshake
       ? `${text("handshake")} · ${formatClock(client.handshake)}`
       : text("noHandshake");
   }
-  byId("context").textContent = context;
+}
+
+function trafficTotals(series) {
+  const totals = { observed: false, download: 0, upload: 0 };
+  for (const point of series) {
+    totals.observed ||= point.observed;
+    totals.download += point.download;
+    totals.upload += point.upload;
+  }
+  return totals;
+}
+
+function renderOverview(client) {
+  const { observed, download, upload } = trafficTotals(report.series);
   byId("active-label").textContent = text(client ? "clientActive" : "clientsActive");
   byId("active").title = text("activeHint");
-
-  let observed = false;
-  let download = 0;
-  let upload = 0;
-  for (const point of report.series) {
-    observed ||= point.observed;
-    download += point.download;
-    upload += point.upload;
-  }
   byId("total").textContent = observed ? formatBytes(download + upload) : "—";
   byId("download").textContent = observed ? formatBytes(download) : "—";
   byId("upload").textContent = observed ? formatBytes(upload) : "—";
   byId("active").textContent = observed ? formatDuration(report.active) : "—";
-  renderDiagnostics(report, download, upload);
+  chart.update(report, filters);
 }
 
-function render(report) {
-  const { clients, status } = report;
-  renderClients(clients, state.client);
-  renderClientRanking(report, state.clientSort, state.client);
-  renderSummary(report, clients.find((client) => client.id === state.client));
+function renderPage() {
+  const client = report?.clients.find((entry) => entry.id === filters.client);
+  renderHeading(client);
+  renderNotice();
+  byId("report-loading").hidden = Boolean(report) || failed;
+  for (const panel of panels) panel.hidden = !report || panel.dataset.view !== section;
+  if (!report) {
+    clientFilter.options[0].textContent = text(filters.client ? "loading" : "allClients");
+    return;
+  }
 
+  renderClientFilter(report.clients, filters.client);
+  const { status } = report;
   byId("source").textContent = text(status.ok ? "collectorRunning" : "waitingForAwg");
   byId("updated").textContent = status.updated
     ? `${text("lastSample")} · ${formatClock(status.updated)}` : text("noSamples");
   document.querySelector(".status-dot").classList.toggle("ready", status.ok);
 
-  renderNotice();
-  renderDestinations(report, state);
-  chart.update(report, state.mode, state.direction);
+  if (section === "overview") renderOverview(client);
+  else if (section === "clients") renderClientRanking(report, filters.clientSort, filters.client);
+  else if (section === "destinations") renderDestinations(report, filters);
+  else {
+    const { download, upload } = trafficTotals(report.series);
+    renderDiagnostics(report, download, upload);
+  }
+}
+
+function showSection(moveFocus = false) {
+  const requestedSection = location.hash.slice(1);
+  section = Object.hasOwn(sectionTitles, requestedSection) ? requestedSection : "overview";
+  for (const link of navigation) {
+    if (link.dataset.section === section) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  chart.clearTooltip();
+  renderPage();
+  if (moveFocus) {
+    window.scrollTo(0, 0);
+    byId("page-title").focus({ preventScroll: true });
+  }
 }
 
 async function refresh() {
@@ -87,24 +121,34 @@ async function refresh() {
   const request = new AbortController();
   pendingRequest = request;
   const timeout = setTimeout(() => request.abort(), 8000);
-  const filter = state.period === "custom" ? state.custom : { period: state.period };
-  const search = state.search;
+  const range = filters.period === "custom" ? filters.custom : { period: filters.period };
+  const search = filters.search;
   const query = new URLSearchParams({
-    ...filter, client: state.client, search, sort: state.sort, page: state.page, destination: state.chartFocus,
+    ...range,
+    client: filters.client,
+    search,
+    sort: filters.sort,
+    page: filters.page,
+    destination: filters.chartFocus,
   });
   try {
     const response = await fetch(`/api/traffic?${query}`, { signal: request.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const report = await response.json();
-    if (pendingRequest !== request || state.search !== search) return;
-    state.report = report;
-    state.page = report.ranking.page;
-    state.failed = false;
-    render(report);
+    const latest = await response.json();
+    if (pendingRequest !== request || filters.search !== search) return;
+    if (filters.client && latest.status.ok && !latest.clients.some((client) => client.id === filters.client)) {
+      changeFilters({ client: "", chartFocus: "", page: 1 });
+      refresh();
+      return;
+    }
+    report = latest;
+    if (filters.page !== report.ranking.page) changeFilters({ page: report.ranking.page });
+    failed = false;
+    renderPage();
   } catch (error) {
     if (pendingRequest === request) {
-      state.failed = true;
-      renderNotice();
+      failed = true;
+      renderPage();
       if (error.name !== "AbortError") console.error(error);
     }
   } finally {
@@ -113,126 +157,88 @@ async function refresh() {
   }
 }
 
-function selectPeriod(period) {
-  state.period = period;
-  state.page = 1;
-  setButtons(periods, "period", period);
+const renderPeriod = periodPicker((period, custom = filters.custom) => {
+  changeFilters({ period, custom, page: 1 });
+  renderPeriod(filters.period, filters.custom);
   chart.clearTooltip();
   refresh();
-}
-
-const openRange = rangePicker((range) => {
-  state.custom = range;
-  selectPeriod("custom");
-});
+}, () => report, () => filters.custom);
 
 function selectClient(id) {
-  if (state.client !== id) state.chartFocus = "";
-  state.client = id;
-  if (state.client && state.mode === "clients") state.mode = "hosts";
-  state.page = 1;
-  setButtons(clientList, "client", state.client);
+  if (filters.client === id) return;
+  changeFilters({ client: id, chartFocus: "", page: 1 });
+  clientFilter.value = id;
   chart.clearTooltip();
   refresh();
 }
 
-function focusHeading(id) {
-  const heading = byId(id);
-  heading.focus({ preventScroll: true });
-  heading.scrollIntoView({ block: "start" });
-}
-
-clientList.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-client]");
-  if (button) selectClient(button.dataset.client);
-});
+window.addEventListener("hashchange", () => showSection(true));
+clientFilter.addEventListener("change", () => selectClient(clientFilter.value));
 byId("client-ranking-rows").addEventListener("click", (event) => {
   const button = event.target.closest("[data-client-traffic]");
   if (!button) return;
   selectClient(button.dataset.clientTraffic);
-  focusHeading("page-title");
+  location.hash = "overview";
 });
-byId("client-sort").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-client-sort]");
-  if (!button || !state.report) return;
-  state.clientSort = button.dataset.clientSort;
-  renderClientRanking(state.report, state.clientSort, state.client);
-});
-periods.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-period]");
-  if (!button) return;
-  if (button.dataset.period === "custom") openRange(state.report, state.custom);
-  else selectPeriod(button.dataset.period);
+byId("client-sort").addEventListener("change", (event) => {
+  changeFilters({ clientSort: event.target.value });
+  if (report) renderClientRanking(report, filters.clientSort, filters.client);
 });
 byId("chart-mode").addEventListener("click", (event) => {
   const button = event.target.closest("[data-mode]");
-  if (!button || !state.report) return;
+  if (!button || button.disabled || button.hidden || !report) return;
+  changeFilters({ mode: button.dataset.mode });
   chart.clearTooltip();
-  state.mode = button.dataset.mode;
-  if (state.mode === "clients" && state.client) {
-    state.client = "";
-    state.page = 1;
-    setButtons(clientList, "client", "");
-    refresh();
-    return;
-  }
-  chart.update(state.report, state.mode, state.direction);
-  renderDestinations(state.report, state);
+  chart.update(report, filters);
 });
 byId("direction").addEventListener("click", (event) => {
   const button = event.target.closest("[data-direction]");
-  if (!button || !state.report) return;
+  if (!button || !report) return;
+  changeFilters({ direction: button.dataset.direction });
   chart.clearTooltip();
-  state.direction = button.dataset.direction;
-  chart.update(state.report, state.mode, state.direction);
-  renderDestinations(state.report, state);
+  chart.update(report, filters);
 });
-byId("sort").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-sort]");
-  if (!button || !state.report) return;
-  state.sort = button.dataset.sort;
-  state.page = 1;
-  setButtons(byId("sort"), "sort", state.sort);
+byId("sort").addEventListener("change", (event) => {
+  changeFilters({ sort: event.target.value, page: 1 });
   refresh();
 });
 destinationSearch.addEventListener("input", () => {
-  state.search = destinationSearch.value.trim();
-  state.page = 1;
+  changeFilters({ search: destinationSearch.value.trim(), page: 1 });
   clearTimeout(searchTimeout);
   searchTimeout = setTimeout(refresh, 250);
 });
 byId("ranking-prev").addEventListener("click", () => {
-  if (state.page <= 1) return;
-  state.page -= 1;
+  if (filters.page <= 1) return;
+  changeFilters({ page: filters.page - 1 });
   refresh();
 });
 byId("ranking-next").addEventListener("click", () => {
-  if (state.page >= state.report.ranking.pages) return;
-  state.page += 1;
+  if (filters.page >= report.ranking.pages) return;
+  changeFilters({ page: filters.page + 1 });
   refresh();
 });
 byId("ranking-rows").addEventListener("click", (event) => {
   const button = event.target.closest("[data-chart-destination]");
   if (!button) return;
-  state.chartFocus = state.chartFocus === button.dataset.chartDestination && state.mode === "hosts"
-    ? "" : button.dataset.chartDestination;
-  state.mode = "hosts";
-  chart.clearTooltip();
+  changeFilters({ chartFocus: button.dataset.chartDestination, mode: "hosts" });
+  location.hash = "overview";
   refresh();
-  focusHeading("chart-title");
 });
 byId("clear-chart-focus").addEventListener("click", () => {
-  state.chartFocus = "";
+  changeFilters({ chartFocus: "" });
   chart.clearTooltip();
   refresh();
 });
 language.addEventListener("change", () => {
   setLanguage(language.value);
-  if (state.report) render(state.report);
-  else renderNotice();
+  renderPeriod(filters.period, filters.custom);
+  renderPage();
 });
 
 language.value = preferredLanguage();
 setLanguage(language.value);
+renderPeriod(filters.period, filters.custom);
+destinationSearch.value = filters.search;
+showSection();
 refresh();
 setInterval(refresh, 15000);

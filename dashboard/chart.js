@@ -34,11 +34,13 @@ export class TrafficChart {
     new ResizeObserver(() => this.redraw()).observe(this.canvas);
   }
 
-  update(report, mode, direction) {
+  update(report, { mode, direction, client }) {
     this.report = report;
     this.direction = direction;
+    if (client && mode === "clients") mode = "hosts";
+    if (mode === "hosts" && !report.chart_hosts.length) mode = "all";
     this.byClient = mode === "clients";
-    this.byHost = mode === "hosts" && report.chart_hosts.length > 0;
+    this.byHost = mode === "hosts";
     this.groups = [];
     if (this.byClient) this.groups = clientGroups(report);
     if (this.byHost) {
@@ -67,11 +69,11 @@ export class TrafficChart {
     this.empty.hidden = hasData;
     this.empty.textContent = text(this.byHost && direction !== "both" ? "noDirectionalData" : "noData");
 
-    byId("chart-mode").hidden = false;
-    byId("chart-mode").querySelector('[data-mode="hosts"]').disabled = !report.chart_hosts.length;
+    const chartMode = byId("chart-mode");
+    chartMode.querySelector('[data-mode="clients"]').hidden = Boolean(client);
+    chartMode.querySelector('[data-mode="hosts"]').disabled = !report.chart_hosts.length;
     byId("clear-chart-focus").hidden = !this.byHost || !report.chart_focus;
-    byId("direction").hidden = false;
-    setButtons(byId("chart-mode"), "mode", mode);
+    setButtons(chartMode, "mode", mode);
     setButtons(byId("direction"), "direction", direction);
 
     let legend;

@@ -70,5 +70,4 @@ export function renderDiagnostics(report, download, upload) {
     if (capture.hidden) counts.push(text("hiddenSni") + " " + formatNumber(capture.hidden));
     counters.textContent = text("captureEvents") + " · " + counts.join(" · ");
   }
-  byId("diagnostics").hidden = false;
 }
