@@ -5,7 +5,7 @@ import { byId, clientName, destinationName, evidenceName, formatBytes, formatClo
 import { rangePicker } from "./range.js";
 
 const state = {
-  period: "24h", custom: null, client: "", sort: "bytes", mode: "hosts",
+  period: "24h", custom: null, client: "", sort: "bytes", mode: "clients",
   direction: "both", search: "", page: 1, chartFocus: "", report: null, failed: false,
 };
 const chart = new TrafficChart();
@@ -232,6 +232,7 @@ clientList.addEventListener("click", (event) => {
   const button = event.target.closest("[data-client]");
   if (!button) return;
   state.client = button.dataset.client;
+  if (state.client && state.mode === "clients") state.mode = "hosts";
   state.page = 1;
   setButtons(clientList, "client", state.client);
   chart.clearTooltip();
@@ -248,6 +249,13 @@ byId("chart-mode").addEventListener("click", (event) => {
   if (!button || !state.report) return;
   chart.clearTooltip();
   state.mode = button.dataset.mode;
+  if (state.mode === "clients" && state.client) {
+    state.client = "";
+    state.page = 1;
+    setButtons(clientList, "client", "");
+    refresh();
+    return;
+  }
   chart.update(state.report, state.mode, state.direction);
   renderRanking(state.report);
 });

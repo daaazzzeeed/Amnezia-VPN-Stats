@@ -1,6 +1,6 @@
 import { byId, evidenceName, formatBytes, formatClock, formatDuration, formatNumber, formatRate, text } from "./language.js";
 
-const sources = ["tls", "quic", "http", "protocol", "dns", "network", "ptr", "ip"];
+const sources = ["tls", "quic", "http", "protocol", "dns", "related", "network", "ptr", "ip"];
 const captureLabels = {
   listening: "captureListening",
   waiting: "captureWaiting",

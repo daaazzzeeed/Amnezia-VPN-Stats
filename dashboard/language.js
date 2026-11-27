@@ -23,8 +23,9 @@ const messages = {
   totalShort: ["Всего", "Total"],
   direction: ["Направление трафика", "Traffic direction"],
   bothDirections: ["Оба", "Both"],
-  splitDirections: ["Входящий выше нуля, исходящий ниже.", "Incoming above zero, outgoing below."],
-  legacyChart: ["История без направления показана полупрозрачно.", "History without direction is shown in muted colors."],
+  splitDirections: ["У направлений отдельные шкалы.", "Each direction has its own scale."],
+  legacyChart: ["Объём старых замеров показан отдельно.", "Historical volume is shown separately."],
+  trafficTrend: ["Сглаженный тренд", "Smoothed trend"],
   legacyTable: ["Часть исторического трафика есть только в колонке «Всего».", "Some historical traffic is available in the Total column only."],
   legacy: ["Без направления", "Direction unavailable"],
   noDirectionalData: ["Нет замеров для этого направления", "No measurements for this direction"],
@@ -35,6 +36,7 @@ const messages = {
   trafficPerBucket: ["Объём трафика по интервалам", "Traffic volume per interval"],
   chartMode: ["Данные на графике", "Chart data"],
   byHost: ["По хостам", "By destination"],
+  byClient: ["По клиентам", "By client"],
   allTraffic: ["Весь трафик", "All traffic"],
   legend: ["Обозначения на графике", "Chart legend"],
   chartKeyboard: ["График трафика. Стрелки влево и вправо показывают соседние интервалы.", "Traffic chart. Use the left and right arrow keys to explore intervals."],
@@ -99,6 +101,7 @@ const messages = {
   attribution: ["Распознавание ресурсов", "Destination identification"],
   trackedTraffic: ["Учтено conntrack", "Seen by conntrack"],
   identifiedTraffic: ["Отнесено к сервисам", "Assigned to services"],
+  relatedEvidence: ["Связанные соединения", "Related connections"],
   tlsEvidence: ["TLS SNI", "TLS SNI"],
   quicEvidence: ["QUIC SNI", "QUIC SNI"],
   dnsEvidence: ["DNS клиента", "Client DNS"],
@@ -118,8 +121,8 @@ const messages = {
   captureEvents: ["С запуска", "Since startup"],
   hiddenSni: ["Скрытое имя", "Hidden name"],
   coverageNote: [
-    "Conntrack может пропускать короткие потоки. TLS и QUIC дают видимые имена, а DNS клиента связывает домен с IP. Общая инфраструктура учитывается отдельно от конкретных сервисов.",
-    "Conntrack snapshots may miss short flows. TLS and QUIC expose visible names, while client DNS links domains to IPs. Shared infrastructure is counted separately from specific services.",
+    "Conntrack может пропускать короткие потоки. Метка «Связанные соединения» показывает оценку по соседним замерам того же клиента. Общая инфраструктура учитывается отдельно от конкретных сервисов.",
+    "Conntrack snapshots may miss short flows. Related connections estimate the destination from nearby samples for the same client. Shared infrastructure is counted separately from specific services.",
   ],
   googleInfrastructure: ["Инфраструктура Google", "Google infrastructure"],
   metaInfrastructure: ["Инфраструктура Meta", "Meta infrastructure"],
@@ -211,7 +214,10 @@ export function destinationName(name) {
 }
 
 export function evidenceName(source) {
-  const labels = { tls: "tlsEvidence", quic: "quicEvidence", dns: "dnsEvidence", ptr: "ptrEvidence", ip: "ipEvidence" };
+  const labels = {
+    tls: "tlsEvidence", quic: "quicEvidence", dns: "dnsEvidence", ptr: "ptrEvidence",
+    ip: "ipEvidence", related: "relatedEvidence",
+  };
   const extra = {
     protocol: ["Сигнатура протокола", "Protocol signature"],
     http: ["HTTP Host", "HTTP Host"],

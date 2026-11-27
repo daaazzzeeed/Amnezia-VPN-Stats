@@ -87,6 +87,10 @@ The collector prefers flow-specific evidence such as TLS/QUIC server names, plai
 
 The destinations table can be searched by service, hostname or IP across the selected period and client. Select a destination name in the table to view its incoming and outgoing traffic on the chart.
 
+When an address has no observed name or PTR, the report can estimate a destination from repeated, consistent TLS, QUIC or HTTP observations for the same client and IP within a short time window. These rows are marked as related connections.
+
+The overview can plot all clients as colored stacks on one timeline. Incoming and outgoing traffic use separate positive scales. The trend line is a weighted moving average within runs of observed data.
+
 The dashboard separates incoming and outgoing traffic from the client's perspective. Historical destination rows that only have a total remain visible in the total. Volume labels use decimal units, with 1 MB equal to 1,000,000 bytes. The diagnostics section shows observed minutes, minute-average peak rates, newly observed flows, the share of destination traffic identified by each source, and the current state of the collectors.
 
 Set `"clients_table": "/opt/amnezia/awg/clientsTable"` to read client names assigned in Amnezia. For Docker, this path is inside the AWG container. Explicit names in `labels` take priority.

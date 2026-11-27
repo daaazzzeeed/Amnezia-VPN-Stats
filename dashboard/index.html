@@ -62,7 +62,8 @@
         <div class="chart-controls">
           <div class="chart-options">
             <div class="segmented" id="chart-mode" role="group" data-label="chartMode" hidden>
-              <button type="button" data-mode="hosts" data-text="byHost" aria-pressed="true"></button>
+              <button type="button" data-mode="clients" data-text="byClient" aria-pressed="true"></button>
+              <button type="button" data-mode="hosts" data-text="byHost" aria-pressed="false"></button>
               <button type="button" data-mode="all" data-text="allTraffic" aria-pressed="false"></button>
             </div>
             <div class="segmented" id="direction" role="group" data-label="direction" hidden>
@@ -75,7 +76,7 @@
           <div class="chart-legend" id="legend" data-label="legend"></div>
         </div>
       </header>
-      <div class="chart-frame">
+      <div class="chart-frame" id="chart-frame">
         <canvas id="traffic-chart" tabindex="0" data-label="chartKeyboard"></canvas>
         <div class="chart-tooltip" id="tooltip" role="status" hidden></div>
         <div class="chart-empty" id="chart-empty" data-text="noData" hidden></div>

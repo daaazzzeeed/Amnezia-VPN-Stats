@@ -15,6 +15,11 @@ DISPLAY_NAMES_RU = {
 }
 
 
+def destination_identity(hostname):
+    identity = service_name(hostname) or hostname
+    return "" if identity in DISPLAY_NAMES_RU else identity
+
+
 def ranking_options(params):
     search = params.get("search", "").strip()
     sort = params.get("sort", "bytes")
@@ -66,6 +71,34 @@ def time_range(params, now):
     return start, end, days_per_bucket * 86400
 
 
+def related_destinations(db, where, filters):
+    db.execute("""
+        CREATE TEMP TABLE related_names (
+            peer TEXT NOT NULL, minute INTEGER NOT NULL, host TEXT NOT NULL,
+            hostname TEXT NOT NULL, PRIMARY KEY (peer, minute, host)
+        ) WITHOUT ROWID
+    """)
+    db.execute(f"""
+        INSERT INTO related_names
+        WITH unknown AS (
+            SELECT peer, minute, host FROM host_minutes WHERE {where}
+            UNION
+            SELECT peer, minute, host FROM destination_minutes WHERE {where} AND hostname = ''
+        )
+        SELECT unknown.peer, unknown.minute, unknown.host, MAX(proof.hostname)
+        FROM unknown
+        JOIN destination_minutes AS proof ON proof.peer = unknown.peer AND proof.host = unknown.host
+            AND proof.minute BETWEEN unknown.minute - 300 AND unknown.minute + 180
+        LEFT JOIN destination_names AS cache ON cache.host = unknown.host
+        WHERE COALESCE(cache.hostname, '') = '' AND network_for(unknown.host) = ''
+          AND proof.hostname != '' AND proof.source IN ('tls', 'quic', 'http')
+          AND identity_for(proof.hostname) != ''
+        GROUP BY unknown.peer, unknown.minute, unknown.host
+        HAVING COUNT(DISTINCT proof.minute) >= 2
+           AND MIN(identity_for(proof.hostname)) = MAX(identity_for(proof.hostname))
+    """, filters + filters)
+
+
 def destination_query(where):
     return f"""
         WITH samples AS (
@@ -76,12 +109,15 @@ def destination_query(where):
             SELECT peer, minute, host, hostname, source, download, upload, 0, active, flows
             FROM destination_minutes WHERE {where}
         ), named AS (
-            SELECT peer, minute, samples.host, download, upload, legacy, active, flows,
-                COALESCE(NULLIF(samples.hostname, ''), NULLIF(cache.hostname, ''), '') AS hostname,
+            SELECT samples.peer, samples.minute, samples.host, download, upload, legacy, active, flows,
+                COALESCE(NULLIF(samples.hostname, ''), NULLIF(cache.hostname, ''), related.hostname, '') AS hostname,
                 CASE WHEN samples.hostname != '' THEN source
                      WHEN cache.hostname != '' THEN 'ptr'
+                     WHEN related.hostname IS NOT NULL THEN 'related'
                      ELSE 'ip' END AS source
             FROM samples LEFT JOIN destination_names AS cache ON cache.host = samples.host
+            LEFT JOIN related_names AS related ON related.peer = samples.peer
+                AND related.minute = samples.minute AND related.host = samples.host
         ), classified AS (
             SELECT *,
                 CASE WHEN source IN ('ip', 'ptr') AND service_for(hostname) = ''
@@ -172,7 +208,9 @@ def chart_destinations(db, query, params):
 
 def host_report(db, where, filters, start, step, series, options, chart_focus):
     db.create_function("service_for", 1, service_name, deterministic=True)
+    db.create_function("identity_for", 1, destination_identity, deterministic=True)
     db.create_function("network_for", 1, network_name, deterministic=True)
+    related_destinations(db, where, filters)
     query = destination_query(where)
     params = filters + filters
     if chart_focus:
@@ -216,7 +254,7 @@ def traffic_report(path, start, end, step, client, options=("", "bytes", 1), cha
 
     series = [
         {"time": timestamp, "end": min(timestamp + step, end), "download": 0, "upload": 0,
-         "destinations": {}, "observed": False}
+         "destinations": {}, "peers": {}, "observed": False}
         for timestamp in range(start, end, step)
     ]
 
@@ -244,6 +282,16 @@ def traffic_report(path, start, end, step, client, options=("", "bytes", 1), cha
         active_clients = db.execute(
             f"SELECT COUNT(DISTINCT peer) FROM minutes WHERE {where} AND active > 0", filters
         ).fetchone()[0]
+        if not client:
+            by_peer = db.execute("""
+                SELECT (minute - ?) / ? AS bucket, peer, SUM(download), SUM(upload)
+                FROM minutes
+                WHERE minute >= ? AND minute < ?
+                GROUP BY bucket, peer
+                HAVING SUM(download) > 0 OR SUM(upload) > 0
+            """, (start, step, start, end))
+            for bucket, peer, download, upload in by_peer:
+                series[bucket]["peers"][peer] = {"download": download, "upload": upload}
 
         chart_groups, services, pagination, host_stats = host_report(
             db, where, filters, start, step, series, options, chart_focus
