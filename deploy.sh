@@ -101,7 +101,7 @@ fi
 
 release=$(mktemp -d "$app_dir/releases/release.XXXXXX")
 install -d -m 0755 "$release/dashboard"
-install -m 0644 "$source_dir"/{main,collector,hosts,reports,storage}.py "$release/"
+install -m 0644 "$source_dir"/{main,collector,destinations,hosts,reports,storage}.py "$release/"
 install -m 0644 "$source_dir/dashboard"/{index.html,dashboard.css,dashboard.js,chart.js,language.js,range.js} "$release/dashboard/"
 port=$(/usr/bin/python3 -B "$release/main.py" --config "$stage/settings.json" --check-config)
 

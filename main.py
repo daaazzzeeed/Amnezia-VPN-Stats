@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from collector import collect
+from destinations import resolve_destinations
 from reports import time_range, traffic_report
 from storage import initialize
 
@@ -83,6 +84,8 @@ def read_settings(path):
         "interval": (int,),
         "retention_days": (int,),
         "labels": (str, type(None)),
+        "clients_table": (str, type(None)),
+        "resolve_hostnames": (bool,),
     }
     settings = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(settings, dict):
@@ -113,6 +116,8 @@ def parse_args():
     parser.add_argument("--interval", type=int, default=15)
     parser.add_argument("--retention-days", type=int, default=30)
     parser.add_argument("--labels", type=Path, help="JSON file mapping VPN addresses or peer keys to names")
+    parser.add_argument("--clients-table", help="path to the Amnezia clientsTable in the AWG installation")
+    parser.add_argument("--resolve-hostnames", action="store_true", help="look up destination PTR records")
     parser.add_argument("--check-config", action="store_true", help="validate settings and print the configured port")
 
     if config.config:
@@ -163,6 +168,9 @@ def main():
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(args, state)) as server:
         worker = threading.Thread(target=collect, args=(args, labels, state, stop), daemon=True)
         worker.start()
+        if args.hosts and args.resolve_hostnames:
+            resolver = threading.Thread(target=resolve_destinations, args=(args.db, stop), daemon=True)
+            resolver.start()
         print(f"http://127.0.0.1:{server.server_port}/", flush=True)
         try:
             server.serve_forever()

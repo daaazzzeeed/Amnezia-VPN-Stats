@@ -40,6 +40,14 @@ ssh -N -L 8765:127.0.0.1:8765 user@your-vps
 
 Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Choose **Русский** or **English** in the sidebar. The browser remembers the selection.
 
+### Public HTTPS access
+
+The optional Caddy configuration in `deploy/Caddyfile` publishes the dashboard on TCP port 443 with password authentication. It uses a short-lived Let's Encrypt certificate for the public IP and renews it automatically using the TLS-ALPN challenge. The Python service continues to listen on loopback.
+
+To use the supplied systemd unit, install a recent Caddy release with IP certificate support at `/opt/amnezia-vpn-stats-web/bin/caddy`. Install the Caddyfile in `/etc/amnezia-vpn-stats-web/`, the unit in `/etc/systemd/system/`, and the executable `deploy/amnezia-dashboard-password` in `/usr/local/sbin/`. Set `DASHBOARD_IP` to the VPS's public IPv4 address in `/etc/amnezia-vpn-stats-web/settings` and, if needed, set `DASHBOARD_PORT` to the Python service's listening port. Run `sudo amnezia-dashboard-password` to set the password for `admin`. Open TCP port 443, run `sudo systemctl daemon-reload`, and enable the proxy with `sudo systemctl enable --now amnezia-vpn-stats-web`.
+
+Run `sudo amnezia-dashboard-password` again to change the password. The VPS stores only the password hash.
+
 ### Update
 
 Run these commands on the VPS from the same checkout.
@@ -73,7 +81,9 @@ Set `"hosts": true` in the JSON settings to collect IPv4 and IPv6 destinations. 
 
 With a Docker installation, you can use `conntrack` from the host by setting `"conntrack_on_host": true`. Install `conntrack`, `nsenter`, and `sysctl` on the host. The collector enters the AWG container's network namespace and enables byte accounting when that namespace changes. With `conntrack_on_host` disabled, the collector runs `conntrack` inside the container.
 
-The dashboard displays destination IPs. It estimates active time from changes in byte counters. Short flows can fall between conntrack snapshots, so the destination totals can differ from the overall AWG counters.
+Set `"resolve_hostnames": true` to look up reverse DNS records for destination IPs. Matching destinations are grouped by service, such as Instagram, YouTube or Telegram. The dashboard displays the hostname where available and falls back to the IP when reverse DNS has no useful answer. A PTR record identifies the destination host and shared infrastructure can serve multiple services. Short flows can fall between conntrack snapshots, so the destination totals can differ from the overall AWG counters.
+
+Set `"clients_table": "/opt/amnezia/awg/clientsTable"` to read client names assigned in Amnezia. For Docker, this path is inside the AWG container. Explicit names in `labels` take priority.
 
 ## Configuration
 
@@ -90,6 +100,8 @@ The dashboard displays destination IPs. It estimates active time from changes in
 | `awg_bin` | `awg` | AmneziaWG command |
 | `conntrack_bin` | `conntrack` | Conntrack command |
 | `conntrack_on_host` | `false` | Use the host's conntrack in the AWG container's network namespace |
+| `resolve_hostnames` | `false` | Resolve destination hostnames and group recognized services |
+| `clients_table` | — | Path to Amnezia's client names table |
 
 For manual operation on the VPS, run `python3 main.py --config settings.json`. Use `python3 main.py --help` to see the command-line options.
 

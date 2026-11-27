@@ -1,0 +1,27 @@
+{
+    admin off
+    auto_https disable_redirects
+    default_sni {$DASHBOARD_IP}
+    servers {
+        protocols h1 h2
+    }
+}
+
+https://{$DASHBOARD_IP} {
+    bind {$DASHBOARD_IP}
+
+    tls {
+        issuer acme {
+            profile shortlived
+            disable_http_challenge
+        }
+    }
+
+    basic_auth bcrypt "VPN Monitor" {
+        import {$CREDENTIALS_DIRECTORY}/dashboard-auth
+    }
+
+    reverse_proxy 127.0.0.1:{$DASHBOARD_PORT:8765} {
+        header_up -Authorization
+    }
+}

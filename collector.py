@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import re
@@ -53,7 +54,23 @@ class ContainerNetwork:
         return run
 
 
-def awg_snapshot(run, args, labels):
+def client_names(run, path):
+    entries = json.loads(run("cat", path))
+    if not isinstance(entries, list):
+        raise ValueError("The Amnezia clients table must contain a JSON list.")
+    names = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        key = entry.get("clientId")
+        info = entry.get("userData")
+        name = info.get("clientName") if isinstance(info, dict) else None
+        if isinstance(key, str) and isinstance(name, str) and name.strip():
+            names[key] = name.strip()
+    return names
+
+
+def awg_snapshot(run, args, labels, names):
     def read(field):
         output = run(args.awg_bin, "show", args.interface, field)
         return dict(line.split("\t", 1) for line in output.splitlines() if line)
@@ -66,7 +83,7 @@ def awg_snapshot(run, args, labels):
         received, sent = map(int, transfer.split())
         address = addresses.get(key, "").replace("(none)", "")
         first_ip = re.split(r"[,/\s]", address, maxsplit=1)[0]
-        name = labels.get(key) or labels.get(first_ip) or first_ip or f"Клиент {key[:8]}"
+        name = labels.get(key) or labels.get(first_ip) or names.get(key) or first_ip or f"Клиент {key[:8]}"
         peers[key] = Peer(name, address, int(handshakes.get(key, 0)), received, sent)
     return Snapshot(int(time.time()), peers)
 
@@ -130,10 +147,23 @@ def collect(args, labels, state, stop):
     previous_peers = None
     previous_hosts = None
     last_cleanup = 0
+    names = {}
+    last_names_refresh = 0
+    names_failed = False
     while not stop.is_set():
         started = time.monotonic()
+        now = int(time.time())
+        if args.clients_table and now - last_names_refresh >= 60:
+            last_names_refresh = now
+            try:
+                names = client_names(run, args.clients_table)
+                names_failed = False
+            except POLL_ERRORS as error:
+                if not names_failed:
+                    logging.warning("Amnezia client names unavailable: %s", error)
+                names_failed = True
         try:
-            current = awg_snapshot(run, args, labels)
+            current = awg_snapshot(run, args, labels, names)
             cleanup_due = current.timestamp - last_cleanup >= 3600
             with database(args.db) as db:
                 save_awg_snapshot(db, previous_peers, current, args.interval)

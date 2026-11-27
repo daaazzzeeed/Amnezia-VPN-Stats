@@ -56,7 +56,15 @@ function renderClients(clients) {
 function rankingRow(service, chartHosts, hostBytes) {
   const color = hostColors[chartHosts.indexOf(service.name)] || "#65758e";
   const row = document.createElement("tr");
-  row.insertCell().append(legendLabel(service.name, color));
+  const destination = row.insertCell();
+  destination.append(legendLabel(service.name, color));
+  if (service.hostname && service.hostname !== service.name) {
+    const hostname = document.createElement("small");
+    hostname.className = "destination-hostname";
+    hostname.textContent = service.hostname;
+    hostname.title = service.hostname;
+    destination.append(hostname);
+  }
   row.insertCell().textContent = formatBytes(service.bytes);
 
   const share = hostBytes ? 100 * service.bytes / hostBytes : 0;

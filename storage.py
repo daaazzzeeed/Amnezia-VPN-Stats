@@ -34,6 +34,10 @@ def initialize(path):
                 PRIMARY KEY (peer, minute, host)
             );
             CREATE INDEX IF NOT EXISTS host_minutes_time ON host_minutes(minute);
+            CREATE TABLE IF NOT EXISTS destination_names (
+                host TEXT PRIMARY KEY, hostname TEXT NOT NULL,
+                service TEXT NOT NULL, expires INTEGER NOT NULL
+            );
         """)
 
 
@@ -84,4 +88,5 @@ def save_host_traffic(db, totals, start, end):
 def delete_old_history(db, cutoff):
     db.execute("DELETE FROM minutes WHERE minute < ?", (cutoff,))
     db.execute("DELETE FROM host_minutes WHERE minute < ?", (cutoff,))
+    db.execute("DELETE FROM destination_names WHERE expires < ?", (cutoff,))
     db.execute("DELETE FROM peers WHERE seen < ?", (cutoff,))

@@ -32,12 +32,25 @@ def time_range(params, now):
 
 
 def host_report(db, where, filters, start, step, series):
+    destinations = f"""
+        WITH destinations AS (
+            SELECT peer, minute,
+                COALESCE(NULLIF(service, ''), NULLIF(hostname, ''), traffic.host) AS name,
+                NULLIF(hostname, '') AS hostname, bytes, active
+            FROM host_minutes AS traffic
+            LEFT JOIN destination_names AS names ON names.host = traffic.host
+            WHERE {where}
+        )
+    """
     totals = {}
     for sort_column in ("bytes", "active"):
-        rows = db.execute(f"""
-            SELECT host AS name, SUM(bytes) AS bytes, SUM(active) AS active
-            FROM host_minutes WHERE {where}
-            GROUP BY host ORDER BY {sort_column} DESC, name LIMIT 10
+        rows = db.execute(destinations + f"""
+            SELECT name, SUM(bytes) AS bytes, SUM(active) AS active, MAX(hostname) AS hostname
+            FROM (
+                SELECT name, SUM(bytes) AS bytes, MIN(60, SUM(active)) AS active, MAX(hostname) AS hostname
+                FROM destinations GROUP BY peer, minute, name
+            )
+            GROUP BY name ORDER BY {sort_column} DESC, name LIMIT 10
         """, filters)
         totals.update((row["name"], dict(row)) for row in rows)
 
@@ -47,11 +60,11 @@ def host_report(db, where, filters, start, step, series):
 
     counted = db.execute(f"SELECT SUM(bytes) FROM host_minutes WHERE {where}", filters).fetchone()[0]
     placeholders = ", ".join("?" for _ in chart_hosts)
-    rows = db.execute(f"""
-        SELECT (minute - ?) / ? AS bucket, host, SUM(bytes)
-        FROM host_minutes WHERE {where} AND host IN ({placeholders})
-        GROUP BY bucket, host
-    """, (start, step, *filters, *chart_hosts))
+    rows = db.execute(destinations + f"""
+        SELECT (minute - ?) / ? AS bucket, name, SUM(bytes)
+        FROM destinations WHERE name IN ({placeholders})
+        GROUP BY bucket, name
+    """, (*filters, start, step, *chart_hosts))
 
     positions = {host: index for index, host in enumerate(chart_hosts)}
     for point in series:
