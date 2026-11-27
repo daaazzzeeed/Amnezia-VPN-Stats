@@ -129,6 +129,20 @@ small {
   gap: 12px;
   margin-top: auto;
 }
+.account-link {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--control);
+  font-size: .875rem;
+  white-space: nowrap;
+}
+.account-link:hover {
+  border-color: var(--accent);
+}
 .sidebar-settings {
   display: flex;
   align-items: center;
@@ -594,9 +608,12 @@ td:first-child {
 .selected-client {
   background: #1c2035;
 }
-#client-ranking-rows td:first-child {
+.ranking-position {
   width: 1%;
   color: var(--muted);
+}
+.mobile-cell-label {
+  display: none;
 }
 #client-ranking-rows .series-label {
   max-width: min(42ch, 50vw);
@@ -813,9 +830,9 @@ dialog::backdrop {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 980px) and (orientation: landscape) and (pointer: coarse) {
   :root {
-    --mobile-brand-height: 53px;
+    --mobile-brand-height: 56px;
     --mobile-nav-height: 46px;
   }
   body {
@@ -828,7 +845,8 @@ dialog::backdrop {
     grid-template: var(--mobile-brand-height) var(--mobile-nav-height) / minmax(0, 1fr) auto;
     gap: 0;
     height: auto;
-    padding: 0 12px;
+    padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0
+      max(12px, env(safe-area-inset-left));
     border: 0;
     box-shadow: inset 0 -1px var(--border);
   }
@@ -845,15 +863,21 @@ dialog::backdrop {
     margin-top: 1px;
   }
   .sidebar-bottom {
+    display: flex;
+    gap: 6px;
     grid-area: 1 / 2;
     margin-top: 0;
     align-self: center;
+    align-items: center;
   }
   .sidebar-settings {
     padding: 0;
   }
   .sidebar-settings label, .sidebar-footer {
     display: none;
+  }
+  .sidebar-settings select, .account-link {
+    min-height: 44px;
   }
   .section-nav {
     grid-area: 2 / 1 / 3 / 3;
@@ -875,10 +899,11 @@ dialog::backdrop {
     border-bottom-color: var(--accent);
   }
   main {
-    padding: 0 14px 24px;
+    padding: 0 max(14px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
+      max(14px, env(safe-area-inset-left));
   }
   .page-header {
-    top: var(--mobile-nav-height);
+    top: calc(var(--mobile-nav-height) + env(safe-area-inset-top));
     gap: 11px;
     padding: 13px 0 11px;
     margin-bottom: 14px;
@@ -886,6 +911,13 @@ dialog::backdrop {
   .global-filters {
     flex: 1 1 100%;
     gap: 9px;
+  }
+  .filter-select, .ranking-search input, .range-inputs input, .range-inputs select {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+  .period-picker summary, .period-menu button, .range-actions button {
+    min-height: 44px;
   }
   .chart-options {
     gap: 10px;
@@ -918,9 +950,6 @@ dialog::backdrop {
   .chart-frame {
     margin-inline: 8px;
   }
-  th, td {
-    padding-inline: 10px;
-  }
   .segmented button {
     padding-inline: 7px;
   }
@@ -937,5 +966,75 @@ dialog::backdrop {
   }
   .panel-note {
     padding-inline: 12px;
+  }
+}
+@media (max-width: 640px) {
+  .ranking .table-wrap {
+    overflow: visible;
+  }
+  .ranking table, .ranking tbody {
+    display: block;
+  }
+  .ranking thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ranking tbody tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    padding: 12px 14px 14px;
+    border-top: 1px solid var(--border);
+  }
+  .ranking tbody tr:last-child {
+    border-radius: 0 0 12px 12px;
+  }
+  .ranking td {
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ranking-name {
+    grid-column: 1 / -1;
+  }
+  .ranking-name .name-button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    max-width: 100%;
+  }
+  #client-ranking-rows .ranking-name {
+    padding-right: 37px;
+  }
+  #client-ranking-rows .ranking-name .series-label {
+    max-width: 100%;
+  }
+  .ranking-position {
+    position: absolute;
+    top: 25px;
+    right: 14px;
+    width: auto;
+    text-align: right;
+  }
+  .ranking-position::before {
+    content: "#";
+  }
+  .mobile-cell-label {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--muted);
+    font-size: .75rem;
+    font-weight: 400;
+  }
+  .ranking-activity {
+    grid-column: 1 / -1;
+  }
+  .ranking-total {
+    font-weight: 650;
   }
 }

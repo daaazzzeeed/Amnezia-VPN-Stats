@@ -7,6 +7,7 @@ def read_settings(path):
     expected_types = {
         "port": (int,),
         "db": (str,),
+        "auth_db": (str, type(None)),
         "interface": (str,),
         "container": (str, type(None)),
         "awg_bin": (str,),
@@ -40,6 +41,8 @@ def parse_args():
     parser = argparse.ArgumentParser(description="AmneziaWG monitoring service", parents=[config_parser])
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--db", type=Path, default=Path("traffic.sqlite3"))
+    parser.add_argument("--auth-db", type=Path, help="SQLite database for the dashboard password and sessions")
+    parser.add_argument("--set-password", action="store_true", help="set the dashboard password and end existing sessions")
     parser.add_argument("--interface", default="awg0")
     parser.add_argument("--container", help="Docker container running AmneziaWG")
     parser.add_argument("--awg-bin", default="awg")
@@ -71,6 +74,10 @@ def parse_args():
         parser.error("--conntrack-on-host requires --hosts and --container.")
     if args.capture_metadata and not args.hosts:
         parser.error("--capture-metadata requires --hosts.")
+    if args.set_password and not args.auth_db:
+        parser.error("--set-password requires an auth_db setting or --auth-db.")
+    if args.auth_db and args.auth_db.resolve() == args.db.resolve():
+        parser.error("Use separate paths for auth_db and db.")
     return args
 
 

@@ -1,4 +1,4 @@
-import { formatNumber } from "./language.js";
+import { formatNumber, text } from "./language.js";
 
 export function byId(id) {
   return document.getElementById(id);
@@ -33,4 +33,19 @@ export function shareIndicator(bytes, total, color) {
   track.append(fill);
   indicator.append(track, document.createTextNode(`${formatNumber(percent)}%`));
   return indicator;
+}
+
+export function reportCell(row, content, className = "", labelKey = "") {
+  const cell = row.insertCell();
+  cell.setAttribute("role", "cell");
+  cell.className = className;
+  if (labelKey) {
+    const label = document.createElement("span");
+    label.className = "mobile-cell-label";
+    label.setAttribute("aria-hidden", "true");
+    label.textContent = text(labelKey);
+    cell.append(label);
+  }
+  cell.append(content);
+  return cell;
 }

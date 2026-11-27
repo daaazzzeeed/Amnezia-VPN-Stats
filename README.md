@@ -11,6 +11,7 @@ Lightweight Python service and web dashboard for monitoring AmneziaWG on a Linux
 - Select a preset from 15 minutes to 7 days, enter a rolling duration, or choose a start and end time.
 - Search destinations by service, hostname, or IP and rank them by bytes or active time. Select a destination to plot it on the timeline.
 - Check sampling, peak minute rates, new flows, and how destination names were identified. Choose English or Russian in the sidebar.
+- On phones, rankings display as cards with both traffic directions, totals, and shares visible at once.
 
 ## Install on a VPS
 
@@ -52,11 +53,25 @@ Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Choose **Русский**
 
 ### Public HTTPS access
 
-The optional Caddy configuration in `deploy/Caddyfile` publishes the dashboard on TCP port 443 with password authentication. It uses a short-lived Let's Encrypt certificate for the public IP and renews it automatically using the TLS-ALPN challenge. The Python service continues to listen on loopback.
+The optional Caddy proxy publishes the dashboard on TCP port 443. It obtains and renews a short-lived Let's Encrypt certificate for the public IP using TLS-ALPN. The Python service listens on loopback and handles sign-in and sessions.
 
-To use the supplied systemd unit, install a recent Caddy release with IP certificate support at `/opt/amnezia-vpn-stats-web/bin/caddy`. Install the Caddyfile in `/etc/amnezia-vpn-stats-web/`, the unit in `/etc/systemd/system/`, and the executable `deploy/amnezia-dashboard-password` in `/usr/local/sbin/`. Set `DASHBOARD_IP` to the VPS's public IPv4 address in `/etc/amnezia-vpn-stats-web/settings` and, if needed, set `DASHBOARD_PORT` to the Python service's listening port. Run `sudo amnezia-dashboard-password` to set the password for `admin`. Open TCP port 443, run `sudo systemctl daemon-reload`, and enable the proxy with `sudo systemctl enable --now amnezia-vpn-stats-web`.
+Add `"auth_db": "/var/lib/amnezia-vpn-stats/auth.sqlite3"` to your existing `settings.json`. Set the initial password and deploy the dashboard before enabling the proxy.
 
-Run `sudo amnezia-dashboard-password` again to change the password. The VPS stores only the password hash.
+```sh
+sudo python3 main.py --auth-db /var/lib/amnezia-vpn-stats/auth.sqlite3 --set-password
+sudo ./deploy.sh settings.json
+```
+
+Install a Caddy release with IP certificate support at `/opt/amnezia-vpn-stats-web/bin/caddy`. Install the supplied `deploy/Caddyfile` in `/etc/amnezia-vpn-stats-web/` and `deploy/amnezia-vpn-stats-web.service` in `/etc/systemd/system/`. Set `DASHBOARD_IP` to the public IPv4 address in `/etc/amnezia-vpn-stats-web/settings`, and set `DASHBOARD_PORT` if the dashboard uses a port other than 8765. Open TCP port 443 and run the following commands.
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now amnezia-vpn-stats-web
+```
+
+If updating a Basic Auth installation, set up the dashboard password before replacing the Caddy configuration and unit. After replacing them, run `sudo systemctl restart amnezia-vpn-stats-web` to activate the browser sign-in form.
+
+Open `https://YOUR_VPS_IP/` and sign in. Each device stays signed in for up to 14 days. Open **Access** in the dashboard to change the password or sign out. Changing the password signs out other sessions. To recover access, install `deploy/amnezia-dashboard-password` in `/usr/local/sbin/` with mode 0755 and run `sudo amnezia-dashboard-password`. The recovery command prompts for a new password and ends all sessions.
 
 ### Update
 
@@ -85,6 +100,10 @@ The screenshots use sample traffic.
 
 ![English range picker with start and end date fields and an option for a rolling window](docs/screenshots/custom-range.png)
 
+### Phone
+
+<img src="docs/screenshots/mobile-sign-in.png" alt="Dashboard sign-in screen on a phone" width="260"> <img src="docs/screenshots/mobile-clients.png" alt="Clients ranked in cards on a phone" width="260">
+
 ## Destination tracking
 
 Set `"hosts": true` in the JSON settings to collect IPv4 and IPv6 destinations. This requires `conntrack` and `net.netfilter.nf_conntrack_acct=1` in the network namespace where traffic from the VPN clients is tracked.
@@ -111,6 +130,7 @@ Set `"clients_table": "/opt/amnezia/awg/clientsTable"` to read client names assi
 | `interval` | `15` | Polling interval in seconds, from 1 to 60 |
 | `retention_days` | `30` | Days of SQLite history to keep, with a minimum of 7 |
 | `db` | `traffic.sqlite3` | SQLite database path, relative to the service state directory or absolute |
+| `auth_db` | — | Separate SQLite database for the dashboard password and sessions |
 | `port` | `8765` | Dashboard port on the VPS |
 | `labels` | — | Absolute path to a JSON object mapping VPN addresses or peer public keys to display names |
 | `awg_bin` | `awg` | AmneziaWG command |
@@ -129,6 +149,7 @@ For manual operation on the VPS, run `python3 main.py --config settings.json`. U
 | --- | --- |
 | `main.py`, `vpn_stats/app.py` | Entry point and worker startup |
 | `vpn_stats/settings.py`, `vpn_stats/web.py` | Configuration and HTTP routes |
+| `vpn_stats/auth.py` | Dashboard password and session storage |
 | `vpn_stats/collector.py`, `vpn_stats/awg.py`, `vpn_stats/conntrack.py` | AWG and conntrack collection |
 | `vpn_stats/capture.py`, `vpn_stats/packets.py`, `vpn_stats/protocols/` | Packet capture and metadata parsing |
 | `vpn_stats/observations.py`, `vpn_stats/resolver.py` | Match names to flows and look up reverse DNS |

@@ -121,14 +121,14 @@ import sys
 import time
 from urllib.request import ProxyHandler, build_opener
 
-url = f"http://127.0.0.1:{sys.argv[1]}/api/traffic?period=15m"
+url = f"http://127.0.0.1:{sys.argv[1]}/healthz"
 opener = build_opener(ProxyHandler({}))
 for _ in range(20):
     time.sleep(1)
     try:
         with opener.open(url, timeout=1) as response:
             report = json.load(response)
-        if report["status"]["ok"]:
+        if report["ok"]:
             sys.exit(0)
     except (OSError, ValueError, KeyError):
         continue

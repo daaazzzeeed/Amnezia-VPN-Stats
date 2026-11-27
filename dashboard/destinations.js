@@ -1,11 +1,11 @@
 import { hostColors } from "./colors.js";
-import { byId, legendLabel, shareIndicator } from "./dom.js";
+import { byId, legendLabel, reportCell, shareIndicator } from "./dom.js";
 import { destinationName, evidenceName, formatBytes, formatDuration, formatNumber, text } from "./language.js";
 
 function destinationRow(service, chartHosts, hostBytes, isSelected) {
   const color = hostColors[chartHosts.indexOf(service.name)] || "#65758e";
   const row = document.createElement("tr");
-  const destination = row.insertCell();
+  row.setAttribute("role", "row");
   const chartLink = document.createElement("button");
   chartLink.type = "button";
   chartLink.className = "name-button";
@@ -13,7 +13,7 @@ function destinationRow(service, chartHosts, hostBytes, isSelected) {
   chartLink.setAttribute("aria-pressed", isSelected);
   chartLink.title = text("showOnChart");
   chartLink.append(legendLabel(destinationName(service.name), color));
-  destination.append(chartLink);
+  const destination = reportCell(row, chartLink, "ranking-name");
   if (service.hostname && service.hostname !== service.name) {
     const hostname = document.createElement("small");
     hostname.className = "destination-hostname";
@@ -26,15 +26,13 @@ function destinationRow(service, chartHosts, hostBytes, isSelected) {
   sources.textContent = service.sources.map(evidenceName).join(" · ");
   destination.append(sources);
   for (const direction of ["download", "upload"]) {
-    const cell = row.insertCell();
-    cell.className = direction + "-cell";
-    cell.textContent = service.legacy && !service.download && !service.upload
+    const volume = service.legacy && !service.download && !service.upload
       ? "—" : formatBytes(service[direction]);
+    reportCell(row, volume, direction + "-cell", direction);
   }
-  row.insertCell().textContent = formatBytes(service.bytes);
-
-  row.insertCell().append(shareIndicator(service.bytes, hostBytes, color));
-  row.insertCell().textContent = formatDuration(service.active);
+  reportCell(row, formatBytes(service.bytes), "ranking-total", "totalShort");
+  reportCell(row, shareIndicator(service.bytes, hostBytes, color), "", "share");
+  reportCell(row, formatDuration(service.active), "ranking-activity", "activity");
   return row;
 }
 

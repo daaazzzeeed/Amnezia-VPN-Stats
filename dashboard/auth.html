@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>VPN Monitor</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <link rel="stylesheet" href="/auth.css">
+  <script type="module" src="/auth.js"></script>
+</head>
+<body class="access-page">
+  <div class="access-shell">
+    <header class="access-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <strong>VPN Monitor</strong>
+      </div>
+      <select id="access-language" class="filter-select" data-label="language">
+        <option value="ru" lang="ru">Русский</option>
+        <option value="en" lang="en">English</option>
+      </select>
+    </header>
+
+    <main class="access-card">
+      <section id="login-view" aria-labelledby="sign-in-title" hidden>
+        <h1 id="sign-in-title" data-text="loginTitle"></h1>
+        <form id="login-form" action="/login" method="post">
+          <input class="autofill-user" name="username" value="admin" autocomplete="username"
+            tabindex="-1" aria-hidden="true">
+          <div class="access-field">
+            <label for="login-password" data-text="password"></label>
+            <div class="password-control">
+              <input type="password" id="login-password" name="password" autocomplete="current-password"
+                autocapitalize="none" spellcheck="false" required>
+              <button class="password-toggle" type="button" data-toggle-password aria-controls="login-password"
+                aria-pressed="false" data-text="showPassword"></button>
+            </div>
+          </div>
+          <p id="login-feedback" class="access-feedback" role="alert" hidden></p>
+          <button type="submit" class="access-primary" data-text="signIn"></button>
+        </form>
+      </section>
+
+      <section id="account-view" aria-labelledby="account-title" hidden>
+        <h1 id="account-title" data-text="accessSettings"></h1>
+        <form id="password-form" action="/account/password" method="post">
+          <input class="autofill-user" name="username" value="admin" autocomplete="username"
+            tabindex="-1" aria-hidden="true">
+          <div class="access-field">
+            <label for="current-password" data-text="currentPassword"></label>
+            <input type="password" id="current-password" name="current_password" autocomplete="current-password"
+              autocapitalize="none" spellcheck="false" required>
+          </div>
+          <div class="access-field">
+            <label for="new-password" data-text="newPassword"></label>
+            <input type="password" id="new-password" name="password" autocomplete="new-password"
+              autocapitalize="none" spellcheck="false" aria-describedby="password-rules" required>
+            <small id="password-rules" data-text="passwordLength"></small>
+          </div>
+          <div class="access-field">
+            <label for="confirm-password" data-text="confirmPassword"></label>
+            <input type="password" id="confirm-password" name="confirmation" autocomplete="new-password"
+              autocapitalize="none" spellcheck="false" required>
+          </div>
+          <button class="password-toggle" type="button" data-toggle-password
+            aria-controls="current-password new-password confirm-password" aria-pressed="false"
+            data-text="showPasswords"></button>
+          <p id="account-feedback" class="access-feedback" role="status" hidden></p>
+          <button type="submit" class="access-primary" data-text="changePassword"></button>
+        </form>
+        <footer class="access-footer">
+          <a id="return-to-dashboard" href="/" data-text="returnDashboard"></a>
+          <button id="sign-out" type="button" data-text="signOut"></button>
+        </footer>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,5 +1,5 @@
 import { clientColors } from "./colors.js";
-import { byId, legendLabel, shareIndicator } from "./dom.js";
+import { byId, legendLabel, reportCell, shareIndicator } from "./dom.js";
 import { clientName, formatBytes, formatNumber, text } from "./language.js";
 
 const topClientCount = 10;
@@ -32,8 +32,9 @@ export function renderClientFilter(clients, selected) {
 
 function clientTrafficRow(client, position, color, total, selected) {
   const row = document.createElement("tr");
+  row.setAttribute("role", "row");
   row.classList.toggle("selected-client", client.id === selected);
-  row.insertCell().textContent = formatNumber(position);
+  reportCell(row, formatNumber(position), "ranking-position");
 
   const button = document.createElement("button");
   button.type = "button";
@@ -42,15 +43,13 @@ function clientTrafficRow(client, position, color, total, selected) {
   button.title = text("showClientReport");
   if (client.id === selected) button.setAttribute("aria-current", "true");
   button.append(legendLabel(clientName(client), color));
-  row.insertCell().append(button);
+  reportCell(row, button, "ranking-name");
 
   for (const direction of ["download", "upload"]) {
-    const cell = row.insertCell();
-    cell.className = direction + "-cell";
-    cell.textContent = formatBytes(client[direction]);
+    reportCell(row, formatBytes(client[direction]), direction + "-cell", direction);
   }
-  row.insertCell().textContent = formatBytes(client.bytes);
-  row.insertCell().append(shareIndicator(client.bytes, total, color));
+  reportCell(row, formatBytes(client.bytes), "ranking-total", "totalShort");
+  reportCell(row, shareIndicator(client.bytes, total, color), "", "share");
   return row;
 }
 

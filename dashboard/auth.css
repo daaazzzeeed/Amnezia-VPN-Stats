@@ -1,0 +1,135 @@
+.access-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100svh;
+  align-items: center;
+  justify-items: center;
+  padding: max(22px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(22px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+}
+.access-shell {
+  width: min(100%, 420px);
+}
+.access-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 15px;
+}
+.access-header .brand {
+  margin: 0;
+}
+#access-language {
+  width: auto;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.access-card {
+  width: 100%;
+  padding: clamp(20px, 5vw, 30px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.access-card h1 {
+  font-size: 1.55rem;
+}
+.access-card form {
+  position: relative;
+  display: grid;
+  gap: 15px;
+  margin-top: 19px;
+}
+.autofill-user {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  clip-path: inset(50%);
+}
+.access-field {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: .875rem;
+}
+.access-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+.password-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.password-toggle {
+  justify-self: start;
+  min-height: 44px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--control);
+  color: var(--text);
+  font-size: .84rem;
+}
+.password-toggle:hover {
+  border-color: var(--accent);
+}
+.access-primary {
+  min-height: 46px;
+  padding: 9px 12px;
+  border: 1px solid #7465c3;
+  border-radius: 8px;
+  background: #5847b4;
+  font-weight: 600;
+}
+.access-page button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.access-feedback {
+  padding: 8px 10px;
+  border: 1px solid #503831;
+  border-radius: 7px;
+  background: #2b211f;
+  color: #ffce9a;
+  font-size: .85rem;
+  line-height: 1.45;
+}
+.access-feedback.success {
+  border-color: #2b5249;
+  background: #192d2e;
+  color: #a5e3ca;
+}
+.access-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 14px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+}
+.access-footer a, .access-footer button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: .875rem;
+}
+.access-footer a:hover, .access-footer button:hover {
+  color: var(--text);
+}

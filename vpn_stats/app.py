@@ -1,9 +1,11 @@
 import logging
 import shutil
 import signal
+import sqlite3
 import threading
 from http.server import ThreadingHTTPServer
 
+from .auth import AuthStore, set_dashboard_password
 from .collector import collect
 from .resolver import resolve_destinations
 from .settings import parse_args, read_labels
@@ -17,9 +19,16 @@ def stop_service(_signal, _frame):
 
 def main():
     args = parse_args()
+    auth = AuthStore(args.auth_db) if args.auth_db else None
     try:
+        if args.set_password:
+            set_dashboard_password(auth)
+            print("Dashboard password saved.")
+            return
+        if auth:
+            auth.password_record()
         labels = read_labels(args.labels)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, sqlite3.Error) as error:
         raise SystemExit(str(error)) from error
     observed_names = None
     if args.capture_metadata:
@@ -45,7 +54,7 @@ def main():
     stop = threading.Event()
     signal.signal(signal.SIGTERM, stop_service)
 
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(args, state, observed_names)) as server:
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(args, state, observed_names, auth)) as server:
         worker = threading.Thread(target=collect, args=(args, labels, state, stop, observed_names), daemon=True)
         worker.start()
         capture = None

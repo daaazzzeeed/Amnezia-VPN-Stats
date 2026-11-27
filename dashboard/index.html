@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <title>VPN Monitor</title>
   <link rel="stylesheet" href="/dashboard.css">
@@ -21,6 +21,7 @@
       <a href="#diagnostics" data-section="diagnostics" data-text="diagnosticsNav"></a>
     </nav>
     <div class="sidebar-bottom">
+      <a class="account-link" id="account-link" href="/account" data-text="accessSettings" hidden></a>
       <div class="sidebar-settings">
         <label for="language" data-text="language"></label>
         <select id="language" class="filter-select" data-label="language">
@@ -151,18 +152,18 @@
       </header>
       <p class="ranking-empty" id="client-ranking-empty" data-text="noClientTraffic" hidden></p>
       <div class="table-wrap" id="client-ranking-table" hidden>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col" data-text="clientRank"></th>
-              <th scope="col" data-text="clientColumn"></th>
-              <th scope="col" data-text="download"></th>
-              <th scope="col" data-text="upload"></th>
-              <th scope="col" data-text="totalShort"></th>
-              <th scope="col" data-text="share"></th>
+        <table role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader" data-text="clientRank"></th>
+              <th scope="col" role="columnheader" data-text="clientColumn"></th>
+              <th scope="col" role="columnheader" data-text="download"></th>
+              <th scope="col" role="columnheader" data-text="upload"></th>
+              <th scope="col" role="columnheader" data-text="totalShort"></th>
+              <th scope="col" role="columnheader" data-text="share"></th>
             </tr>
           </thead>
-          <tbody id="client-ranking-rows"></tbody>
+          <tbody role="rowgroup" id="client-ranking-rows"></tbody>
         </table>
       </div>
     </section>
@@ -190,18 +191,18 @@
       </div>
       <p class="ranking-empty" id="ranking-empty" hidden></p>
       <div class="table-wrap" id="ranking-table" hidden>
-        <table>
-          <thead>
-            <tr>
-              <th scope="col" data-text="destination"></th>
-              <th scope="col" data-text="download"></th>
-              <th scope="col" data-text="upload"></th>
-              <th scope="col" data-text="totalShort"></th>
-              <th scope="col" data-text="share"></th>
-              <th scope="col" data-text="activity"></th>
+        <table role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader" data-text="destination"></th>
+              <th scope="col" role="columnheader" data-text="download"></th>
+              <th scope="col" role="columnheader" data-text="upload"></th>
+              <th scope="col" role="columnheader" data-text="totalShort"></th>
+              <th scope="col" role="columnheader" data-text="share"></th>
+              <th scope="col" role="columnheader" data-text="activity"></th>
             </tr>
           </thead>
-          <tbody id="ranking-rows"></tbody>
+          <tbody role="rowgroup" id="ranking-rows"></tbody>
         </table>
       </div>
       <nav class="ranking-pages" id="ranking-pages" data-label="rankingPages" hidden>
