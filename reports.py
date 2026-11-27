@@ -170,12 +170,15 @@ def chart_destinations(db, query, params):
     }
 
 
-def host_report(db, where, filters, start, step, series, options):
+def host_report(db, where, filters, start, step, series, options, chart_focus):
     db.create_function("service_for", 1, service_name, deterministic=True)
     db.create_function("network_for", 1, network_name, deterministic=True)
     query = destination_query(where)
     params = filters + filters
-    chart_groups = chart_destinations(db, query, params)
+    if chart_focus:
+        chart_groups = {direction: [chart_focus] for direction in ("both", "download", "upload")}
+    else:
+        chart_groups = chart_destinations(db, query, params)
     chart_names = list(dict.fromkeys(name for groups in chart_groups.values() for name in groups))
     if chart_names:
         placeholders = ", ".join("?" for _ in chart_names)
@@ -204,7 +207,7 @@ def host_report(db, where, filters, start, step, series, options):
     return chart_groups, rankings, pagination, dict(totals, sources=sources)
 
 
-def traffic_report(path, start, end, step, client, options=("", "bytes", 1)):
+def traffic_report(path, start, end, step, client, options=("", "bytes", 1), chart_focus=""):
     where = "minute >= ? AND minute < ?"
     filters = (start, end)
     if client:
@@ -242,7 +245,9 @@ def traffic_report(path, start, end, step, client, options=("", "bytes", 1)):
             f"SELECT COUNT(DISTINCT peer) FROM minutes WHERE {where} AND active > 0", filters
         ).fetchone()[0]
 
-        chart_groups, services, pagination, host_stats = host_report(db, where, filters, start, step, series, options)
+        chart_groups, services, pagination, host_stats = host_report(
+            db, where, filters, start, step, series, options, chart_focus
+        )
 
     return {
         "clients": clients,
@@ -253,6 +258,7 @@ def traffic_report(path, start, end, step, client, options=("", "bytes", 1)):
         "active": active,
         "chart_hosts": chart_groups["both"],
         "chart_groups": chart_groups,
+        "chart_focus": chart_focus,
         "services": services,
         "ranking": pagination,
         "host_bytes": host_stats["download"] + host_stats["upload"] + host_stats["legacy"],

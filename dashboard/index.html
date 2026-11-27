@@ -58,7 +58,7 @@
 
     <section class="panel chart-panel" aria-labelledby="chart-title">
       <header class="panel-header">
-        <div><h2 id="chart-title" data-text="trafficOverTime"></h2><p id="chart-meta" data-text="trafficPerBucket"></p></div>
+        <div><h2 id="chart-title" tabindex="-1" data-text="trafficOverTime"></h2><p id="chart-meta" data-text="trafficPerBucket"></p></div>
         <div class="chart-controls">
           <div class="chart-options">
             <div class="segmented" id="chart-mode" role="group" data-label="chartMode" hidden>
@@ -70,6 +70,7 @@
               <button type="button" data-direction="download" data-text="download" aria-pressed="false"></button>
               <button type="button" data-direction="upload" data-text="upload" aria-pressed="false"></button>
             </div>
+            <button type="button" class="clear-chart-focus" id="clear-chart-focus" data-text="allDestinations" hidden></button>
           </div>
           <div class="chart-legend" id="legend" data-label="legend"></div>
         </div>
@@ -95,6 +96,7 @@
       <div class="ranking-search" id="ranking-search" hidden>
         <label for="destination-search" data-text="destinationSearch"></label>
         <input type="search" id="destination-search" maxlength="253" spellcheck="false" autocomplete="off">
+        <span class="ranking-hint" data-text="rankingChartHint"></span>
       </div>
       <p class="ranking-empty" id="ranking-empty" hidden></p>
       <div class="table-wrap" id="ranking-table" hidden>

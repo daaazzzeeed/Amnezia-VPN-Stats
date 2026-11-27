@@ -85,7 +85,7 @@ Set `"resolve_hostnames": true` to look up reverse DNS records for destination I
 
 The collector prefers flow-specific evidence such as TLS/QUIC server names, plain HTTP Host and the WhatsApp Noise handshake. It also matches a client's DNS replies, including HTTPS/SVCB address hints, to newly observed connections. PTR and dedicated service address ranges can identify some remaining destinations. Shared Google and Meta endpoints are kept separate from specific applications. Encrypted DNS, encrypted ClientHello and invisible handshakes can limit identification. Short flows can fall between conntrack snapshots, so the destination totals can differ from the AWG counters.
 
-The destinations table can be searched by service, hostname or IP across the selected period and client. The chart remains scoped to the whole selected period.
+The destinations table can be searched by service, hostname or IP across the selected period and client. Select a destination name in the table to view its incoming and outgoing traffic on the chart.
 
 The dashboard separates incoming and outgoing traffic from the client's perspective. Historical destination rows that only have a total remain visible in the total. Volume labels use decimal units, with 1 MB equal to 1,000,000 bytes. The diagnostics section shows observed minutes, minute-average peak rates, newly observed flows, the share of destination traffic identified by each source, and the current state of the collectors.
 

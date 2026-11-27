@@ -6,7 +6,7 @@ import { rangePicker } from "./range.js";
 
 const state = {
   period: "24h", custom: null, client: "", sort: "bytes", mode: "hosts",
-  direction: "both", search: "", page: 1, report: null, failed: false,
+  direction: "both", search: "", page: 1, chartFocus: "", report: null, failed: false,
 };
 const chart = new TrafficChart();
 const language = byId("language");
@@ -63,7 +63,14 @@ function rankingRow(service, chartHosts, hostBytes) {
   const color = hostColors[chartHosts.indexOf(service.name)] || "#65758e";
   const row = document.createElement("tr");
   const destination = row.insertCell();
-  destination.append(legendLabel(destinationName(service.name), color));
+  const chartLink = document.createElement("button");
+  chartLink.type = "button";
+  chartLink.className = "destination-chart-button";
+  chartLink.dataset.chartDestination = service.name;
+  chartLink.setAttribute("aria-pressed", state.chartFocus === service.name && state.mode === "hosts");
+  chartLink.title = text("showOnChart");
+  chartLink.append(legendLabel(destinationName(service.name), color));
+  destination.append(chartLink);
   if (service.hostname && service.hostname !== service.name) {
     const hostname = document.createElement("small");
     hostname.className = "destination-hostname";
@@ -184,7 +191,9 @@ async function refresh() {
   const timeout = setTimeout(() => request.abort(), 8000);
   const filter = state.period === "custom" ? state.custom : { period: state.period };
   const search = state.search;
-  const query = new URLSearchParams({ ...filter, client: state.client, search, sort: state.sort, page: state.page });
+  const query = new URLSearchParams({
+    ...filter, client: state.client, search, sort: state.sort, page: state.page, destination: state.chartFocus,
+  });
   try {
     const response = await fetch(`/api/traffic?${query}`, { signal: request.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -240,6 +249,7 @@ byId("chart-mode").addEventListener("click", (event) => {
   chart.clearTooltip();
   state.mode = button.dataset.mode;
   chart.update(state.report, state.mode, state.direction);
+  renderRanking(state.report);
 });
 byId("direction").addEventListener("click", (event) => {
   const button = event.target.closest("[data-direction]");
@@ -271,6 +281,23 @@ byId("ranking-prev").addEventListener("click", () => {
 byId("ranking-next").addEventListener("click", () => {
   if (state.page >= state.report.ranking.pages) return;
   state.page += 1;
+  refresh();
+});
+byId("ranking-rows").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-chart-destination]");
+  if (!button) return;
+  state.chartFocus = state.chartFocus === button.dataset.chartDestination && state.mode === "hosts"
+    ? "" : button.dataset.chartDestination;
+  state.mode = "hosts";
+  chart.clearTooltip();
+  refresh();
+  const title = byId("chart-title");
+  title.focus({ preventScroll: true });
+  title.scrollIntoView({ block: "start" });
+});
+byId("clear-chart-focus").addEventListener("click", () => {
+  state.chartFocus = "";
+  chart.clearTooltip();
   refresh();
 });
 language.addEventListener("change", () => {

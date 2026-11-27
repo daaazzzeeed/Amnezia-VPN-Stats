@@ -51,8 +51,14 @@ def handler_for(args, state, observed_names):
             except ValueError:
                 self.send_error(400, "Invalid destination ranking")
                 return
+            chart_focus = params.get("destination", "").strip()
+            if len(chart_focus) > 253:
+                self.send_error(400, "Invalid chart destination")
+                return
             try:
-                report = traffic_report(args.db, start, end, step, params.get("client", ""), options)
+                report = traffic_report(
+                    args.db, start, end, step, params.get("client", ""), options, chart_focus
+                )
             except sqlite3.Error as error:
                 logging.warning("History unavailable: %s", error)
                 self.send_error(503, "History unavailable")

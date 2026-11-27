@@ -42,7 +42,7 @@ export class TrafficChart {
     this.byHost = mode === "hosts" && report.chart_hosts.length > 0;
     this.groups = this.byHost ? report.chart_groups[direction] : [];
 
-    const hint = this.byHost ? " · " + text("topFour") : "";
+    const hint = this.byHost && !report.chart_focus ? " · " + text("topFour") : "";
     const dates = formatRange(report.start, report.end);
     byId("chart-meta").textContent = [dates, text("step") + " " + formatDuration(report.step) + hint].join(" · ");
     const hasData = report.series.some((point) => this.hasData(point));
@@ -51,6 +51,7 @@ export class TrafficChart {
     empty.textContent = text(this.byHost && direction !== "both" ? "noDirectionalData" : "noData");
 
     byId("chart-mode").hidden = !report.chart_hosts.length;
+    byId("clear-chart-focus").hidden = !this.byHost || !report.chart_focus;
     byId("direction").hidden = false;
     setButtons(byId("chart-mode"), "mode", mode);
     setButtons(byId("direction"), "direction", direction);
@@ -76,7 +77,7 @@ export class TrafficChart {
 
   volumes(point) {
     if (!this.byHost) return [{ download: point.download, upload: point.upload, legacy: 0 }];
-    return this.groups.map((name) => point.destinations[name] || noVolume);
+    return this.groups.map((name) => Object.hasOwn(point.destinations, name) ? point.destinations[name] : noVolume);
   }
 
   hasData(point) {
