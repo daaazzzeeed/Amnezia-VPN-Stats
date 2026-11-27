@@ -1,10 +1,18 @@
 # Amnezia-VPN-Stats
 
-Lightweight Python monitoring service and web dashboard for AmneziaWG, with per-client traffic tracking, top destination IPs, and custom time ranges.
+Lightweight Python service and web dashboard for monitoring AmneziaWG on a Linux VPS. It collects per-client traffic counters, identifies destination services and hostnames when available, and stores minute-level history in SQLite.
+
+## Dashboard
+
+- Rank the top 10 clients by total, incoming, or outgoing traffic. Each row shows both directions and the client's share of total AWG traffic in the selected period. Selecting a client opens its report.
+- Plot all clients together or drill down into one client's traffic. Incoming and outgoing traffic have separate positive scales. The trend line is a weighted moving average over observed intervals.
+- Select a preset from 15 minutes to 7 days, enter a rolling duration, or choose a start and end time.
+- Search destinations by service, hostname, or IP and rank them by bytes or active time. Select a destination to plot it on the timeline.
+- Check sampling, peak minute rates, new flows, and how destination names were identified. Choose English or Russian in the sidebar.
 
 ## Install on a VPS
 
-The deployment script runs on a Linux VPS with systemd, Git, Bash, Python 3, and `flock` from util-linux. AmneziaWG must already be running on the host or in a Docker container. The service reads the AWG counters and stores minute-level history in SQLite.
+The deployment script requires systemd, Git, Bash, Python 3.10 or newer, and `flock` from util-linux. AmneziaWG must already be running on the VPS or in a Docker container.
 
 On the VPS, clone the repository and run the installer.
 
@@ -61,21 +69,21 @@ The installed configuration lives at `/etc/amnezia-vpn-stats/settings.json`. The
 
 ## Screenshots
 
-Example history displayed by the dashboard. The English and Russian screenshots use the same interface.
+The screenshots use sample traffic.
 
 ### Traffic overview
 
-![English dashboard with all clients selected, traffic totals, and a destination IP ranking](docs/screenshots/overview.png)
+![English dashboard with a shared client timeline, smoothed trend, and client rankings by traffic](docs/screenshots/overview.png)
 
 ### Client report
 
-![Russian dashboard showing one client's six-hour traffic history and destination ranking by active time](docs/screenshots/client.png)
+![Russian dashboard showing one client's six-hour history and destination rankings](docs/screenshots/client.png)
 
 ### Custom time range
 
 ![English range picker with start and end date fields and an option for a rolling window](docs/screenshots/custom-range.png)
 
-## Destination IP tracking
+## Destination tracking
 
 Set `"hosts": true` in the JSON settings to collect IPv4 and IPv6 destinations. This requires `conntrack` and `net.netfilter.nf_conntrack_acct=1` in the network namespace where traffic from the VPN clients is tracked.
 
@@ -83,15 +91,11 @@ With a Docker installation, you can use `conntrack` from the host by setting `"c
 
 Set `"resolve_hostnames": true` to look up reverse DNS records for destination IPs. With `"capture_metadata": true`, the collector also observes DNS requests and matching responses on the AWG interface, as well as visible server names from TCP TLS and QUIC v1/v2 Initial handshakes. Install `tcpdump`, `python3-dpkt` and `python3-cryptography` on Debian or Ubuntu to use this option. Packet data is inspected in memory. The database stores hostnames, their source and aggregate byte counts.
 
-The collector prefers flow-specific evidence such as TLS/QUIC server names, plain HTTP Host and the WhatsApp Noise handshake. It also matches a client's DNS replies, including HTTPS/SVCB address hints, to newly observed connections. PTR and dedicated service address ranges can identify some remaining destinations. Shared Google and Meta endpoints are kept separate from specific applications. Encrypted DNS, encrypted ClientHello and invisible handshakes can limit identification. Short flows can fall between conntrack snapshots, so the destination totals can differ from the AWG counters.
+The collector looks for TLS and QUIC server names, plain HTTP Host, and the WhatsApp Noise handshake. It also matches a client's observed DNS replies, including HTTPS/SVCB address hints, to new connections. Reverse DNS and dedicated service networks provide fallback names. A transient reverse DNS error is retried sooner than a confirmed missing PTR record.
 
-The destinations table can be searched by service, hostname or IP across the selected period and client. Select a destination name in the table to view its incoming and outgoing traffic on the chart.
+The report checks nearby connections for traffic with a bare IP or a shared infrastructure PTR. It uses TLS, QUIC, or HTTP evidence for the same client and IP from up to 15 minutes before or 3 minutes after the sample. It requires agreement across the window and either a matching name within one minute or observations in two distinct minutes. To refine a shared PTR, the application must belong to that provider. These estimates are marked **Related connections**.
 
-When an address has no observed name or PTR, the report can estimate a destination from repeated, consistent TLS, QUIC or HTTP observations for the same client and IP within a short time window. These rows are marked as related connections.
-
-The overview can plot all clients as colored stacks on one timeline. Incoming and outgoing traffic use separate positive scales. The trend line is a weighted moving average within runs of observed data.
-
-The dashboard separates incoming and outgoing traffic from the client's perspective. Historical destination rows that only have a total remain visible in the total. Volume labels use decimal units, with 1 MB equal to 1,000,000 bytes. The diagnostics section shows observed minutes, minute-average peak rates, newly observed flows, the share of destination traffic identified by each source, and the current state of the collectors.
+Encrypted DNS and encrypted ClientHello can limit identification. Short flows can fall between conntrack snapshots, so destination totals can differ from the AWG counters. The client ranking uses the AWG counters and always includes the whole selected period, even when viewing an individual client. All traffic directions are from the client's perspective. Historical destination records with a single byte counter appear in **Total**. Traffic uses decimal units, with 1 MB equal to 1,000,000 bytes.
 
 Set `"clients_table": "/opt/amnezia/awg/clientsTable"` to read client names assigned in Amnezia. For Docker, this path is inside the AWG container. Explicit names in `labels` take priority.
 
@@ -121,14 +125,18 @@ For manual operation on the VPS, run `python3 main.py --config settings.json`. U
 
 | File | Responsibility |
 | --- | --- |
-| `main.py` | Settings, HTTP routes, and process startup |
-| `collector.py` | AWG polling and counter deltas |
-| `hosts.py` | Conntrack snapshots and destination attribution |
-| `capture.py`, `wire_names.py` | AWG metadata capture and DNS, TLS and QUIC name parsing |
-| `storage.py` | SQLite schema, writes, and retention |
-| `reports.py` | Time-range validation, chart buckets, and rankings |
-| `dashboard/` | Interface, translations, and chart rendering |
+| `main.py`, `vpn_stats/app.py` | Entry point and worker startup |
+| `vpn_stats/settings.py`, `vpn_stats/web.py` | Configuration and HTTP routes |
+| `vpn_stats/collector.py`, `vpn_stats/awg.py`, `vpn_stats/conntrack.py` | AWG and conntrack collection |
+| `vpn_stats/capture.py`, `vpn_stats/packets.py`, `vpn_stats/protocols/` | Packet capture and metadata parsing |
+| `vpn_stats/observations.py`, `vpn_stats/resolver.py` | Match names to flows and look up reverse DNS |
+| `vpn_stats/services.py`, `vpn_stats/data/` | Apply and maintain domain and service network rules |
+| `vpn_stats/storage.py` | SQLite schema, writes, and retention |
+| `vpn_stats/reports.py`, `vpn_stats/destination_report.py`, `vpn_stats/periods.py` | Time ranges, chart data, and rankings |
+| `dashboard/` | Interface, charts, rankings, and translations |
 | `deploy.sh` | VPS installation and updates through systemd |
+
+To add a service, edit `vpn_stats/data/domains.json`. A domain matches itself and its subdomains. A more specific domain takes precedence. Put address ranges owned by a single service in `vpn_stats/data/networks.json`.
 
 ## License
 

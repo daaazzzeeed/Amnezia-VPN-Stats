@@ -1,0 +1,426 @@
+{
+  "services": {
+    "Instagram": [
+      "instagram.com",
+      "cdninstagram.com",
+      "ig.me"
+    ],
+    "YouTube": [
+      "youtube.com",
+      "youtu.be",
+      "googlevideo.com",
+      "ytimg.com",
+      "youtube-nocookie.com",
+      "youtubekids.com",
+      "youtubeeducation.com",
+      "youtubei.googleapis.com",
+      "youtube.googleapis.com",
+      "youtubeembeddedplayer.googleapis.com",
+      "youtube-ui.l.google.com",
+      "youtubei.l.google.com",
+      "upload.video.google.com",
+      "yt3.ggpht.com",
+      "yt4.ggpht.com"
+    ],
+    "Google Drive": [
+      "drive.google.com",
+      "docs.google.com",
+      "drive.googleapis.com",
+      "drivefrontend-pa.googleapis.com",
+      "docs.googleusercontent.com",
+      "drive-thirdparty.googleusercontent.com"
+    ],
+    "Google Play": [
+      "play.google.com",
+      "play.googleapis.com",
+      "android.clients.google.com",
+      "play-fe.googleapis.com",
+      "play-lh.googleusercontent.com",
+      "play-fe.googleusercontent.com"
+    ],
+    "Google Maps": [
+      "maps.google.com",
+      "maps.googleapis.com",
+      "maps.gstatic.com"
+    ],
+    "Google Photos": [
+      "photos.google.com",
+      "photoslibrary.googleapis.com"
+    ],
+    "Google Meet": [
+      "meet.google.com"
+    ],
+    "Gmail": [
+      "gmail.com",
+      "mail.google.com",
+      "gmail.googleapis.com"
+    ],
+    "Google Accounts": [
+      "accounts.google.com",
+      "oauth2.googleapis.com"
+    ],
+    "Firebase Cloud Messaging": [
+      "mtalk.google.com",
+      "mtalk4.google.com",
+      "alt1-mtalk.google.com",
+      "alt2-mtalk.google.com",
+      "alt3-mtalk.google.com",
+      "alt4-mtalk.google.com",
+      "alt5-mtalk.google.com",
+      "alt6-mtalk.google.com",
+      "alt7-mtalk.google.com",
+      "alt8-mtalk.google.com"
+    ],
+    "WhatsApp": [
+      "whatsapp.com",
+      "whatsapp.net",
+      "wa.me",
+      "whatsapp.fbsbx.com",
+      "chat-e2ee-mini.facebook.com"
+    ],
+    "Facebook": [
+      "facebook.com",
+      "fb.com",
+      "fb.me",
+      "fb.watch"
+    ],
+    "Messenger": [
+      "messenger.com",
+      "m.me",
+      "messengerkids.com"
+    ],
+    "Threads": [
+      "threads.net",
+      "threads.com"
+    ],
+    "TikTok": [
+      "tiktok.com",
+      "tiktokcdn.com",
+      "tiktokv.com",
+      "tiktokcdn-us.com",
+      "tiktokv.us"
+    ],
+    "Telegram": [
+      "telegram.org",
+      "t.me",
+      "telegra.ph"
+    ],
+    "Signal": [
+      "signal.org",
+      "signal.me",
+      "signal.group",
+      "signal.art",
+      "signal.tube"
+    ],
+    "Snapchat": [
+      "snapchat.com",
+      "sc-cdn.net"
+    ],
+    "X": [
+      "x.com",
+      "twitter.com",
+      "twimg.com",
+      "t.co"
+    ],
+    "Reddit": [
+      "reddit.com",
+      "redd.it",
+      "redditstatic.com",
+      "redditmedia.com"
+    ],
+    "Pinterest": [
+      "pinterest.com",
+      "pinimg.com",
+      "pin.it"
+    ],
+    "Netflix": [
+      "netflix.com",
+      "nflxvideo.net",
+      "nflximg.net",
+      "nflximg.com",
+      "nflxso.net",
+      "nflxext.com"
+    ],
+    "Spotify": [
+      "spotify.com",
+      "scdn.co",
+      "spotifycdn.com",
+      "spotifycdn.net",
+      "spotify.map.fastly.net"
+    ],
+    "Discord": [
+      "discord.com",
+      "discord.gg",
+      "discordapp.com",
+      "discordapp.net",
+      "discord.media"
+    ],
+    "Twitch": [
+      "twitch.tv",
+      "ttvnw.net",
+      "twitchcdn.net",
+      "jtvnw.net"
+    ],
+    "Disney+": [
+      "disneyplus.com",
+      "disney-plus.net",
+      "dssott.com"
+    ],
+    "Prime Video": [
+      "primevideo.com",
+      "aiv-cdn.net"
+    ],
+    "SoundCloud": [
+      "soundcloud.com",
+      "sndcdn.com"
+    ],
+    "ChatGPT": [
+      "chatgpt.com",
+      "chat.openai.com",
+      "oaistatic.com",
+      "oaiusercontent.com",
+      "oaistatsig.com"
+    ],
+    "OpenAI": [
+      "openai.com"
+    ],
+    "Claude": [
+      "claude.ai",
+      "anthropic.com"
+    ],
+    "Gemini": [
+      "gemini.google.com",
+      "generativelanguage.googleapis.com"
+    ],
+    "Perplexity": [
+      "perplexity.ai"
+    ],
+    "GitHub": [
+      "github.com",
+      "githubassets.com",
+      "githubusercontent.com"
+    ],
+    "GitLab": [
+      "gitlab.com"
+    ],
+    "Steam": [
+      "steampowered.com",
+      "steamcommunity.com",
+      "steamstatic.com",
+      "steamcontent.com"
+    ],
+    "Battle.net": [
+      "battle.net",
+      "blizzard.com"
+    ],
+    "Blizzard network": [
+      "as57976.net"
+    ],
+    "Roblox": [
+      "roblox.com",
+      "rbxcdn.com"
+    ],
+    "Epic Games": [
+      "epicgames.com"
+    ],
+    "Xbox": [
+      "xbox.com",
+      "xboxlive.com"
+    ],
+    "PlayStation": [
+      "playstation.com",
+      "playstation.net"
+    ],
+    "Microsoft Teams": [
+      "teams.microsoft.com",
+      "teams.cloud.microsoft"
+    ],
+    "OneDrive": [
+      "onedrive.com",
+      "onedrive.live.com",
+      "1drv.ms"
+    ],
+    "SharePoint": [
+      "sharepoint.com"
+    ],
+    "Zoom": [
+      "zoom.us",
+      "zoom.com"
+    ],
+    "Slack": [
+      "slack.com",
+      "slack-edge.com",
+      "slack-msgs.com",
+      "slack-files.com"
+    ],
+    "Dropbox": [
+      "dropbox.com",
+      "dropboxusercontent.com",
+      "dropboxstatic.com"
+    ],
+    "iCloud": [
+      "icloud.com",
+      "icloud-content.com"
+    ],
+    "Apple Music": [
+      "music.apple.com",
+      "audio.itunes.apple.com"
+    ],
+    "App Store": [
+      "apps.apple.com",
+      "appstore.com"
+    ],
+    "Apple Push": [
+      "push.apple.com"
+    ],
+    "Wikipedia": [
+      "wikipedia.org"
+    ],
+    "Wikimedia": [
+      "wikimedia.org"
+    ],
+    "Bing": [
+      "bing.com"
+    ],
+    "VKontakte": [
+      "vk.com",
+      "vkontakte.ru"
+    ],
+    "VK Video": [
+      "vkvideo.ru"
+    ],
+    "OK": [
+      "ok.ru",
+      "odnoklassniki.ru"
+    ],
+    "Rutube": [
+      "rutube.ru"
+    ],
+    "Kinopoisk": [
+      "kinopoisk.ru"
+    ],
+    "Dzen": [
+      "dzen.ru"
+    ],
+    "Yandex Music": [
+      "music.yandex.ru",
+      "music.yandex.com",
+      "music.yandex.kz"
+    ],
+    "Yandex Disk": [
+      "disk.yandex.ru",
+      "disk.yandex.com",
+      "yadi.sk"
+    ],
+    "Yandex Maps": [
+      "maps.yandex.ru",
+      "maps.yandex.com"
+    ],
+    "Yandex Mail": [
+      "mail.yandex.ru",
+      "mail.yandex.com"
+    ],
+    "Yandex": [
+      "yandex.ru",
+      "yandex.com",
+      "ya.ru",
+      "yandex.kz",
+      "yandex.by"
+    ],
+    "Avito": [
+      "avito.ru",
+      "avito.st"
+    ],
+    "Ozon": [
+      "ozon.ru",
+      "ozone.ru",
+      "ozonusercontent.com"
+    ],
+    "Wildberries": [
+      "wildberries.ru",
+      "wb.ru",
+      "wbbasket.ru"
+    ],
+    "Google": [
+      "www.google.com"
+    ],
+    "Google infrastructure": [
+      "1e100.net",
+      "google.com",
+      "googleusercontent.com",
+      "gstatic.com",
+      "googleapis.com",
+      "ggpht.com",
+      "gvt1.com",
+      "gvt2.com",
+      "googlehosted.com"
+    ],
+    "Meta infrastructure": [
+      "graph.facebook.com",
+      "graph-fallback.facebook.com",
+      "c10r.facebook.com",
+      "edge-mqtt.facebook.com",
+      "edge-chat.facebook.com",
+      "mqtt-mini.facebook.com"
+    ]
+  },
+  "infrastructure": {
+    "Google infrastructure": [
+      "YouTube",
+      "Google",
+      "Google Drive",
+      "Google Play",
+      "Google Maps",
+      "Google Photos",
+      "Google Meet",
+      "Gmail",
+      "Google Accounts",
+      "Firebase Cloud Messaging",
+      "Gemini"
+    ],
+    "Meta infrastructure": [
+      "Instagram",
+      "WhatsApp",
+      "Facebook",
+      "Messenger",
+      "Threads"
+    ],
+    "Blizzard network": [
+      "Battle.net"
+    ]
+  },
+  "meta": {
+    "shared_domains": [
+      "facebook.com",
+      "facebook.net",
+      "fbcdn.com",
+      "fbcdn.net",
+      "fbsbx.com"
+    ],
+    "service_prefixes": {
+      "WhatsApp": [
+        "whatsapp",
+        "fna-whatsapp"
+      ],
+      "Instagram": [
+        "instagram",
+        "fna-instagram",
+        "ig-telegraph",
+        "igcdn-photos",
+        "instagramimages",
+        "instagramstatic"
+      ],
+      "Messenger": [
+        "messenger"
+      ],
+      "Threads": [
+        "threads"
+      ]
+    },
+    "shared_prefixes": [
+      "edge-dgw-",
+      "edge-star-",
+      "edge-ig-dgw-"
+    ]
+  }
+}

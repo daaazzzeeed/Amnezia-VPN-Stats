@@ -1,8 +1,9 @@
 import ipaddress
-import re
 import struct
 from collections import defaultdict, deque
 from typing import NamedTuple
+
+from .hostname import valid_label
 
 A = 1
 CNAME = 5
@@ -14,7 +15,6 @@ IN = 1
 DNS_HEADER = struct.Struct("!6H")
 DNS_QUESTION = struct.Struct("!HH")
 DNS_RECORD = struct.Struct("!HHIH")
-HOST_LABEL = re.compile(r"[a-z0-9_-]{1,63}")
 
 
 class DNSQuestion(NamedTuple):
@@ -56,7 +56,7 @@ def read_name(packet, offset, limit, compressed=True):
         size = packet[offset]
         if size == 0:
             end = offset + 1 if last is None else last
-            if any(not HOST_LABEL.fullmatch(label) for label in labels):
+            if any(not valid_label(label, allow_underscore=True) for label in labels):
                 return "", end
             return ".".join(labels) or ".", end
         if size & 0xC0 == 0xC0:

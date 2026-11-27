@@ -1,5 +1,4 @@
 import hmac
-import re
 from functools import lru_cache
 from typing import NamedTuple
 
@@ -7,12 +6,13 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from .hostname import normalize_hostname
+
 MAX_HELLO = 16384
 QUIC_VERSIONS = {
     1: (0x00, bytes.fromhex("38762cf7f55934b34d179ae6a4c80cadccbb7f0a"), b"quic "),
     0x6B3343CF: (0x10, bytes.fromhex("0dede3def700a6db819381be6e269dcbf9bd2ed9"), b"quicv2 "),
 }
-HOSTNAME = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 
 
 class Reader:
@@ -42,11 +42,6 @@ class Reader:
         first = self.integer(1)
         extra = (1 << (first >> 6)) - 1
         return ((first & 0x3F) << (extra * 8)) | self.integer(extra)
-
-
-def normalize_hostname(hostname):
-    normalized = hostname.rstrip(".").lower()
-    return normalized if len(normalized) <= 253 and HOSTNAME.fullmatch(normalized) else ""
 
 
 def client_hello_name(data):
@@ -115,7 +110,11 @@ def quic_initial(data):
     packet = Reader(data)
     first = packet.integer(1)
     version = packet.integer(4)
-    if version not in QUIC_VERSIONS or first & 0x30 != QUIC_VERSIONS[version][0]:
+    parameters = QUIC_VERSIONS.get(version)
+    if parameters is None:
+        return None
+    initial_type, _, _ = parameters
+    if first & 0x30 != initial_type:
         return None
     try:
         destination_cid = packet.vector(1)

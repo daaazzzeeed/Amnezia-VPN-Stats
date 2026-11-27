@@ -1,6 +1,7 @@
 import ipaddress
-import re
 from collections import defaultdict
+
+from .flow import Flow
 
 
 class MissingFlowCounters(ValueError):
@@ -11,8 +12,8 @@ def vpn_sources(addresses):
     exact = {}
     subnets = []
     for peer, allowed in addresses.items():
-        for value in re.split(r"[,\s]+", allowed):
-            if not value or value == "(none)":
+        for value in allowed.replace(",", " ").split():
+            if value == "(none)":
                 continue
             network = ipaddress.ip_network(value, strict=False)
             if network.prefixlen == network.max_prefixlen:
@@ -66,7 +67,7 @@ def parse_flows(output, exact, subnets):
             uncounted = True
             continue
         host = str(ipaddress.ip_address(original["dst"]))
-        flow = (
+        flow = Flow(
             header_fields[2], str(source), int(original.get("sport", 0)),
             host, int(original.get("dport", 0)),
         )
@@ -88,7 +89,7 @@ def read_flows(run, executable, addresses):
     return flows
 
 
-def traffic_by_host(previous, current, names, now, first_seen=None, interval=15):
+def traffic_by_host(previous, current, names, now, first_seen, interval):
     totals = defaultdict(lambda: [0, 0, 0])
     for key, (download, upload) in current.items():
         old_download, old_upload = previous.get(key, (0, 0))
@@ -98,9 +99,10 @@ def traffic_by_host(previous, current, names, now, first_seen=None, interval=15)
             continue
         peer, flow, connection_id = key
         new_flow = key not in previous
-        started = first_seen.get(key, now) if first_seen is not None else now
-        hostname, source = names.for_flow(flow, now, connection_id, started, interval) if names is not None else ("", "")
-        total = totals[peer, flow[3], hostname, source]
+        hostname, source = "", ""
+        if names is not None:
+            hostname, source = names.for_flow(flow, now, connection_id, first_seen[key], interval)
+        total = totals[peer, flow.host, hostname, source]
         total[0] += download
         total[1] += upload
         total[2] += new_flow

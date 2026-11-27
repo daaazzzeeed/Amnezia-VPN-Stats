@@ -1,4 +1,5 @@
-import { byId, setButtons, text } from "./language.js";
+import { byId, setButtons } from "./dom.js";
+import { text } from "./language.js";
 
 const lastSupportedMinute = 253402300740;
 

@@ -1,135 +1,32 @@
-import { TrafficChart, hostColors, legendLabel } from "./chart.js";
+import { TrafficChart } from "./chart.js";
+import { renderClientRanking, renderClients } from "./clients.js";
+import { renderDestinations } from "./destinations.js";
 import { renderDiagnostics } from "./diagnostics.js";
-import { byId, clientName, destinationName, evidenceName, formatBytes, formatClock, formatDuration, formatNumber,
-  preferredLanguage, setButtons, setLanguage, text } from "./language.js";
+import { byId, setButtons } from "./dom.js";
+import { clientName, formatBytes, formatClock, formatDuration, preferredLanguage, setLanguage, text } from "./language.js";
 import { rangePicker } from "./range.js";
 
 const state = {
-  period: "24h", custom: null, client: "", sort: "bytes", mode: "clients",
-  direction: "both", search: "", page: 1, chartFocus: "", report: null, failed: false,
+  period: "24h",
+  custom: null,
+  client: "",
+  sort: "bytes",
+  clientSort: "bytes",
+  mode: "clients",
+  direction: "both",
+  search: "",
+  page: 1,
+  chartFocus: "",
+  report: null,
+  failed: false,
 };
 const chart = new TrafficChart();
 const language = byId("language");
 const clientList = byId("client-list");
 const periods = byId("periods");
 const destinationSearch = byId("destination-search");
-let clientSignature = "";
 let pendingRequest;
 let searchTimeout;
-
-function clientButton({ id, name, address }) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "client";
-  button.dataset.client = id;
-
-  const icon = document.createElement("span");
-  icon.className = "client-icon";
-  icon.setAttribute("aria-hidden", "true");
-  icon.textContent = id ? name.trim().charAt(0).toUpperCase() : "▦";
-
-  const label = document.createElement("span");
-  const title = document.createElement("strong");
-  title.textContent = title.title = name;
-  label.append(title);
-  if (address) {
-    const detail = document.createElement("small");
-    detail.textContent = address.split(/[\s,/]+/)[0];
-    detail.title = address;
-    label.append(detail);
-  }
-  button.append(icon, label);
-  return button;
-}
-
-function renderClients(clients) {
-  const items = [
-    { id: "", name: text("allClients"), address: "" },
-    ...clients.map((client) => ({ id: client.id, name: clientName(client), address: client.address })),
-  ];
-  const signature = JSON.stringify(items);
-  if (signature !== clientSignature) {
-    clientSignature = signature;
-    const focused = document.activeElement?.dataset.client;
-    const buttons = items.map(clientButton);
-    clientList.replaceChildren(...buttons);
-    if (focused !== undefined) buttons.find((button) => button.dataset.client === focused)?.focus();
-  }
-  byId("client-count").textContent = formatNumber(clients.length);
-  setButtons(clientList, "client", state.client);
-}
-
-function rankingRow(service, chartHosts, hostBytes) {
-  const color = hostColors[chartHosts.indexOf(service.name)] || "#65758e";
-  const row = document.createElement("tr");
-  const destination = row.insertCell();
-  const chartLink = document.createElement("button");
-  chartLink.type = "button";
-  chartLink.className = "destination-chart-button";
-  chartLink.dataset.chartDestination = service.name;
-  chartLink.setAttribute("aria-pressed", state.chartFocus === service.name && state.mode === "hosts");
-  chartLink.title = text("showOnChart");
-  chartLink.append(legendLabel(destinationName(service.name), color));
-  destination.append(chartLink);
-  if (service.hostname && service.hostname !== service.name) {
-    const hostname = document.createElement("small");
-    hostname.className = "destination-hostname";
-    hostname.textContent = service.hostname;
-    hostname.title = service.hostname;
-    destination.append(hostname);
-  }
-  const sources = document.createElement("small");
-  sources.className = "destination-source";
-  sources.textContent = service.sources.map(evidenceName).join(" · ");
-  destination.append(sources);
-  for (const direction of ["download", "upload"]) {
-    const cell = row.insertCell();
-    cell.className = direction + "-cell";
-    cell.textContent = service.legacy && !service.download && !service.upload
-      ? "—" : formatBytes(service[direction]);
-  }
-  row.insertCell().textContent = formatBytes(service.bytes);
-
-  const share = hostBytes ? 100 * service.bytes / hostBytes : 0;
-  const content = document.createElement("span");
-  content.className = "share";
-  const track = document.createElement("span");
-  track.className = "share-track";
-  track.style.setProperty("--series", color);
-  const fill = document.createElement("i");
-  fill.style.width = `${share}%`;
-  track.append(fill);
-  content.append(track, document.createTextNode(`${formatNumber(share)}%`));
-  row.insertCell().append(content);
-  row.insertCell().textContent = formatDuration(service.active);
-  return row;
-}
-
-function renderRanking(report) {
-  const { services, ranking, chart_groups, host_bytes, hosts_enabled } = report;
-  const hasHosts = report.stats.host.destinations > 0;
-  const hasResults = services.length > 0;
-  byId("sort").hidden = !hasHosts;
-  byId("ranking-search").hidden = !hasHosts && !state.search;
-  byId("ranking-table").hidden = !hasResults;
-  byId("ranking-empty").hidden = hasResults;
-  const empty = ranking.search ? "noDestinationsFound" : hosts_enabled ? "noHosts" : "enableHosts";
-  byId("ranking-empty").textContent = text(empty);
-  byId("ranking-legacy").hidden = !report.stats.host.legacy;
-  setButtons(byId("sort"), "sort", state.sort);
-
-  const groups = chart_groups[state.direction];
-  const rows = services.map((service) => rankingRow(service, groups, host_bytes));
-  byId("ranking-rows").replaceChildren(...rows);
-  byId("ranking-pages").hidden = !hasResults;
-  byId("ranking-prev").disabled = ranking.page <= 1;
-  byId("ranking-next").disabled = ranking.page >= ranking.pages;
-  const offset = (ranking.page - 1) * ranking.size;
-  const range = formatNumber(offset + 1) + "–" + formatNumber(offset + services.length);
-  const count = range + " " + text("ofResults") + " " + formatNumber(ranking.entries);
-  const summary = byId("ranking-count");
-  if (summary.textContent !== count) summary.textContent = count;
-}
 
 function renderNotice() {
   const notice = byId("notice");
@@ -170,7 +67,8 @@ function renderSummary(report, client) {
 
 function render(report) {
   const { clients, status } = report;
-  renderClients(clients);
+  renderClients(clients, state.client);
+  renderClientRanking(report, state.clientSort, state.client);
   renderSummary(report, clients.find((client) => client.id === state.client));
 
   byId("source").textContent = text(status.ok ? "collectorRunning" : "waitingForAwg");
@@ -179,7 +77,7 @@ function render(report) {
   document.querySelector(".status-dot").classList.toggle("ready", status.ok);
 
   renderNotice();
-  renderRanking(report);
+  renderDestinations(report, state);
   chart.update(report, state.mode, state.direction);
 }
 
@@ -228,15 +126,37 @@ const openRange = rangePicker((range) => {
   selectPeriod("custom");
 });
 
-clientList.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-client]");
-  if (!button) return;
-  state.client = button.dataset.client;
+function selectClient(id) {
+  if (state.client !== id) state.chartFocus = "";
+  state.client = id;
   if (state.client && state.mode === "clients") state.mode = "hosts";
   state.page = 1;
   setButtons(clientList, "client", state.client);
   chart.clearTooltip();
   refresh();
+}
+
+function focusHeading(id) {
+  const heading = byId(id);
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: "start" });
+}
+
+clientList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-client]");
+  if (button) selectClient(button.dataset.client);
+});
+byId("client-ranking-rows").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-client-traffic]");
+  if (!button) return;
+  selectClient(button.dataset.clientTraffic);
+  focusHeading("page-title");
+});
+byId("client-sort").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-client-sort]");
+  if (!button || !state.report) return;
+  state.clientSort = button.dataset.clientSort;
+  renderClientRanking(state.report, state.clientSort, state.client);
 });
 periods.addEventListener("click", (event) => {
   const button = event.target.closest("[data-period]");
@@ -257,7 +177,7 @@ byId("chart-mode").addEventListener("click", (event) => {
     return;
   }
   chart.update(state.report, state.mode, state.direction);
-  renderRanking(state.report);
+  renderDestinations(state.report, state);
 });
 byId("direction").addEventListener("click", (event) => {
   const button = event.target.closest("[data-direction]");
@@ -265,7 +185,7 @@ byId("direction").addEventListener("click", (event) => {
   chart.clearTooltip();
   state.direction = button.dataset.direction;
   chart.update(state.report, state.mode, state.direction);
-  renderRanking(state.report);
+  renderDestinations(state.report, state);
 });
 byId("sort").addEventListener("click", (event) => {
   const button = event.target.closest("[data-sort]");
@@ -299,9 +219,7 @@ byId("ranking-rows").addEventListener("click", (event) => {
   state.mode = "hosts";
   chart.clearTooltip();
   refresh();
-  const title = byId("chart-title");
-  title.focus({ preventScroll: true });
-  title.scrollIntoView({ block: "start" });
+  focusHeading("chart-title");
 });
 byId("clear-chart-focus").addEventListener("click", () => {
   state.chartFocus = "";

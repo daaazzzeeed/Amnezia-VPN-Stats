@@ -1,96 +1,23 @@
-import json
 import logging
-import os
-import re
 import sqlite3
 import subprocess
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 
-from hosts import MissingFlowCounters, read_flows, traffic_by_host
-from storage import database, delete_old_history, save_host_traffic, save_peers, save_traffic
+from .awg import awg_snapshot, client_names
+from .conntrack import MissingFlowCounters, read_flows, traffic_by_host
+from .storage import database, delete_old_history, save_host_traffic, save_peers, save_traffic
+from .system_tools import ContainerNetwork, vpn_output
 
 POLL_ERRORS = (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError)
-
-
-@dataclass
-class Peer:
-    name: str
-    address: str
-    handshake: int
-    received: int
-    sent: int
 
 
 @dataclass
 class Snapshot:
     timestamp: int
     values: dict
-    first_seen: dict | None = None
-
-
-def vpn_output(container, *command):
-    if container:
-        command = ("docker", "exec", container, *command)
-    result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=5)
-    return result.stdout
-
-
-def container_namespace(container):
-    pid = vpn_output(None, "docker", "inspect", "--format", "{{.State.Pid}}", container).strip()
-    if int(pid) <= 0:
-        raise ValueError("The AWG container is stopped.")
-    return f"/proc/{pid}/ns/net"
-
-
-class ContainerNetwork:
-    def __init__(self, container):
-        self.container = container
-        self.accounting_namespace = None
-
-    def runner(self):
-        namespace_path = container_namespace(self.container)
-        namespace = os.stat(namespace_path).st_ino
-        run = partial(vpn_output, None, "nsenter", f"--net={namespace_path}", "--")
-        if namespace != self.accounting_namespace:
-            run("sysctl", "-q", "-w", "net.netfilter.nf_conntrack_acct=1")
-            self.accounting_namespace = namespace
-        return run
-
-
-def client_names(run, path):
-    entries = json.loads(run("cat", path))
-    if not isinstance(entries, list):
-        raise ValueError("The Amnezia clients table must contain a JSON list.")
-    names = {}
-    for entry in entries:
-        if not isinstance(entry, dict):
-            continue
-        key = entry.get("clientId")
-        info = entry.get("userData")
-        name = info.get("clientName") if isinstance(info, dict) else None
-        if isinstance(key, str) and isinstance(name, str) and name.strip():
-            names[key] = name.strip()
-    return names
-
-
-def awg_snapshot(run, args, labels, names):
-    def read(field):
-        output = run(args.awg_bin, "show", args.interface, field)
-        return dict(line.split("\t", 1) for line in output.splitlines() if line)
-
-    transfers = read("transfer")
-    addresses = read("allowed-ips")
-    handshakes = read("latest-handshakes")
-    peers = {}
-    for key, transfer in transfers.items():
-        received, sent = map(int, transfer.split())
-        address = addresses.get(key, "").replace("(none)", "")
-        first_ip = re.split(r"[,/\s]", address, maxsplit=1)[0]
-        name = labels.get(key) or labels.get(first_ip) or names.get(key) or first_ip or f"Клиент {key[:8]}"
-        peers[key] = Peer(name, address, int(handshakes.get(key, 0)), received, sent)
-    return Snapshot(int(time.time()), peers)
+    first_seen: dict = field(default_factory=dict)
 
 
 def valid_interval(previous, current, interval):
@@ -132,8 +59,9 @@ def collect_hosts(run, container_network, args, peers, previous, state, observed
         current = Snapshot(int(time.time()), flows)
         if valid_interval(previous, current, args.interval):
             current.first_seen = {key: previous.first_seen.get(key, current.timestamp) for key in flows}
-            totals = traffic_by_host(previous.values, flows, observed_names, current.timestamp,
-                                     current.first_seen, args.interval)
+            totals = traffic_by_host(
+                previous.values, flows, observed_names, current.timestamp, current.first_seen, args.interval
+            )
             if totals:
                 with database(args.db) as db:
                     save_host_traffic(db, totals, previous.timestamp, current.timestamp)
@@ -173,7 +101,8 @@ def collect(args, labels, state, stop, observed_names):
                     logging.warning("Amnezia client names unavailable: %s", error)
                 names_failed = True
         try:
-            current = awg_snapshot(run, args, labels, names)
+            timestamp, peers = awg_snapshot(run, args, labels, names)
+            current = Snapshot(timestamp, peers)
             cleanup_due = current.timestamp - last_cleanup >= 3600
             with database(args.db) as db:
                 save_awg_snapshot(db, previous_peers, current, args.interval)

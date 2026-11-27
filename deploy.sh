@@ -100,9 +100,12 @@ else
 fi
 
 release=$(mktemp -d "$app_dir/releases/release.XXXXXX")
-install -d -m 0755 "$release/dashboard"
-install -m 0644 "$source_dir"/{main,collector,capture,wire_names,clear_names,dns_names,destinations,network_names,hosts,reports,storage}.py "$release/"
-install -m 0644 "$source_dir/dashboard"/{index.html,dashboard.css,dashboard.js,chart.js,diagnostics.js,language.js,range.js} "$release/dashboard/"
+install -d -m 0755 "$release/dashboard" "$release/vpn_stats/protocols" "$release/vpn_stats/data"
+install -m 0644 "$source_dir/main.py" "$release/"
+install -m 0644 "$source_dir"/dashboard/*.{html,css,js} "$release/dashboard/"
+install -m 0644 "$source_dir"/vpn_stats/*.py "$release/vpn_stats/"
+install -m 0644 "$source_dir"/vpn_stats/protocols/*.py "$release/vpn_stats/protocols/"
+install -m 0644 "$source_dir"/vpn_stats/data/*.json "$release/vpn_stats/data/"
 port=$(/usr/bin/python3 -B "$release/main.py" --config "$stage/settings.json" --check-config)
 
 changed=1

@@ -1,4 +1,4 @@
-from wire_names import normalize_hostname
+from .hostname import normalize_hostname
 
 WHATSAPP_PREFIXES = (
     bytes.fromhex("4544000100000408"),
@@ -7,13 +7,15 @@ WHATSAPP_PREFIXES = (
 )
 HTTP_METHODS = (b"GET ", b"HEAD ", b"POST ", b"PUT ", b"DELETE ", b"OPTIONS ", b"PATCH ", b"CONNECT ")
 WA_EDGE = b"ED\x00\x01"
+WHATSAPP_STARTS = (b"WA", WA_EDGE)
 
 
 def whatsapp_handshake(data):
     if any(data.startswith(prefix) for prefix in WHATSAPP_PREFIXES):
         return True
     if len(data) < 4:
-        return None if any(prefix.startswith(data) or data.startswith(prefix) for prefix in (WA_EDGE, b"WA")) else False
+        partial = any(prefix.startswith(data) or data.startswith(prefix) for prefix in WHATSAPP_STARTS)
+        return None if partial else False
     if data.startswith(WA_EDGE):
         if len(data) < 7:
             return None
@@ -44,10 +46,6 @@ def whatsapp_handshake(data):
                 return None
             return data[offset:offset + 2] == b"\x0a\x20"
     return False
-
-
-def maybe_whatsapp(data):
-    return data.startswith((b"WA", WA_EDGE))
 
 
 def http_host(data):

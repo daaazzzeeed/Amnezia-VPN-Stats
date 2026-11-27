@@ -35,7 +35,10 @@
 
   <main>
     <header class="page-header">
-      <div><h1 id="page-title" data-text="overview"></h1><p id="context" data-text="allClients"></p></div>
+      <div>
+        <h1 id="page-title" tabindex="-1" data-text="overview"></h1>
+        <p id="context" data-text="allClients"></p>
+      </div>
       <div class="segmented" id="periods" role="group" data-label="period">
         <button type="button" data-period="15m" data-text="15m" aria-pressed="false"></button>
         <button type="button" data-period="1h" data-text="1h" aria-pressed="false"></button>
@@ -50,10 +53,22 @@
     <p id="notice" class="notice" role="status" hidden></p>
 
     <section class="metrics" data-label="periodTotals">
-      <div class="metric"><div><span class="metric-icon violet" aria-hidden="true">∿</span><span data-text="totalTraffic"></span></div><strong id="total">—</strong></div>
-      <div class="metric"><div><span class="metric-icon blue" aria-hidden="true">↓</span><span data-text="download"></span></div><strong id="download">—</strong></div>
-      <div class="metric"><div><span class="metric-icon green" aria-hidden="true">↑</span><span data-text="upload"></span></div><strong id="upload">—</strong></div>
-      <div class="metric"><div><span class="metric-icon amber" aria-hidden="true">◷</span><span id="active-label" data-text="clientsActive"></span></div><strong id="active">—</strong></div>
+      <div class="metric">
+        <div><span class="metric-icon violet" aria-hidden="true">∿</span><span data-text="totalTraffic"></span></div>
+        <strong id="total">—</strong>
+      </div>
+      <div class="metric">
+        <div><span class="metric-icon blue" aria-hidden="true">↓</span><span data-text="download"></span></div>
+        <strong id="download">—</strong>
+      </div>
+      <div class="metric">
+        <div><span class="metric-icon green" aria-hidden="true">↑</span><span data-text="upload"></span></div>
+        <strong id="upload">—</strong>
+      </div>
+      <div class="metric">
+        <div><span class="metric-icon amber" aria-hidden="true">◷</span><span id="active-label" data-text="clientsActive"></span></div>
+        <strong id="active">—</strong>
+      </div>
     </section>
 
     <section class="panel chart-panel" aria-labelledby="chart-title">
@@ -78,16 +93,47 @@
       </header>
       <div class="chart-frame" id="chart-frame">
         <canvas id="traffic-chart" tabindex="0" data-label="chartKeyboard"></canvas>
+        <div class="chart-marker" id="chart-marker" aria-hidden="true" hidden></div>
         <div class="chart-tooltip" id="tooltip" role="status" hidden></div>
         <div class="chart-empty" id="chart-empty" data-text="noData" hidden></div>
       </div>
       <p id="chart-direction-note" class="panel-note" hidden></p>
     </section>
 
+    <section class="panel ranking" aria-labelledby="client-ranking-title">
+      <header class="panel-header">
+        <div>
+          <h2 id="client-ranking-title" data-text="topClients"></h2>
+          <p data-text="topClientsNote"></p>
+        </div>
+        <div class="segmented ranking-sort" id="client-sort" role="group" data-label="sortClients" hidden>
+          <button type="button" data-client-sort="bytes" data-text="byTraffic" aria-pressed="true"></button>
+          <button type="button" data-client-sort="download" data-text="download" aria-pressed="false"></button>
+          <button type="button" data-client-sort="upload" data-text="upload" aria-pressed="false"></button>
+        </div>
+      </header>
+      <p class="ranking-empty" id="client-ranking-empty" data-text="noClientTraffic" hidden></p>
+      <div class="table-wrap" id="client-ranking-table" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col" data-text="clientRank"></th>
+              <th scope="col" data-text="clientColumn"></th>
+              <th scope="col" data-text="download"></th>
+              <th scope="col" data-text="upload"></th>
+              <th scope="col" data-text="totalShort"></th>
+              <th scope="col" data-text="share"></th>
+            </tr>
+          </thead>
+          <tbody id="client-ranking-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="panel ranking" aria-labelledby="ranking-title">
       <header class="panel-header">
         <div><h2 id="ranking-title" data-text="topHosts"></h2><p data-text="rankingNote"></p></div>
-        <div class="segmented" id="sort" role="group" data-label="rankBy" hidden>
+        <div class="segmented ranking-sort" id="sort" role="group" data-label="rankBy" hidden>
           <button type="button" data-sort="bytes" data-text="byTraffic" aria-pressed="true"></button>
           <button type="button" data-sort="download" data-text="download" aria-pressed="false"></button>
           <button type="button" data-sort="upload" data-text="upload" aria-pressed="false"></button>
@@ -102,7 +148,16 @@
       <p class="ranking-empty" id="ranking-empty" hidden></p>
       <div class="table-wrap" id="ranking-table" hidden>
         <table>
-          <thead><tr><th scope="col" data-text="destination"></th><th scope="col" data-text="download"></th><th scope="col" data-text="upload"></th><th scope="col" data-text="totalShort"></th><th scope="col" data-text="share"></th><th scope="col" data-text="activity"></th></tr></thead>
+          <thead>
+            <tr>
+              <th scope="col" data-text="destination"></th>
+              <th scope="col" data-text="download"></th>
+              <th scope="col" data-text="upload"></th>
+              <th scope="col" data-text="totalShort"></th>
+              <th scope="col" data-text="share"></th>
+              <th scope="col" data-text="activity"></th>
+            </tr>
+          </thead>
           <tbody id="ranking-rows"></tbody>
         </table>
       </div>
