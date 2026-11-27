@@ -66,10 +66,11 @@ def parse_flows(output, exact, subnets):
             uncounted = True
             continue
         host = str(ipaddress.ip_address(original["dst"]))
-        protocol = header_fields[2]
-        connection_id = reply.get("id")
-        identity = (protocol, source, original.get("sport"), original.get("dport"), connection_id)
-        flows[peer, host, identity] = int(original["bytes"]) + int(reply["bytes"])
+        flow = (
+            header_fields[2], str(source), int(original.get("sport", 0)),
+            host, int(original.get("dport", 0)),
+        )
+        flows[peer, flow, reply.get("id")] = (int(reply["bytes"]), int(original["bytes"]))
     return flows, uncounted
 
 
@@ -87,11 +88,19 @@ def read_flows(run, executable, addresses):
     return flows
 
 
-def traffic_by_host(previous, current):
-    totals = defaultdict(int)
-    for key, total in current.items():
-        delta = total - previous.get(key, 0)
-        if delta > 0:
-            peer, host, _ = key
-            totals[peer, host] += delta
+def traffic_by_host(previous, current, names, now):
+    totals = defaultdict(lambda: [0, 0, 0])
+    for key, (download, upload) in current.items():
+        old_download, old_upload = previous.get(key, (0, 0))
+        download -= old_download
+        upload -= old_upload
+        if download < 0 or upload < 0 or download + upload == 0:
+            continue
+        peer, flow, connection_id = key
+        new_flow = key not in previous
+        hostname, source = names.for_flow(flow, now, connection_id, new_flow) if names is not None else ("", "")
+        total = totals[peer, flow[3], hostname, source]
+        total[0] += download
+        total[1] += upload
+        total[2] += new_flow
     return totals

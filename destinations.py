@@ -3,12 +3,22 @@ import logging
 import socket
 import sqlite3
 import time
+from functools import lru_cache
 
 from storage import database
 
 SERVICE_DOMAINS = {
     "Instagram": ("instagram.com", "cdninstagram.com"),
-    "YouTube": ("youtube.com", "youtu.be", "googlevideo.com", "ytimg.com"),
+    "YouTube": (
+        "youtube.com", "youtu.be", "googlevideo.com", "ytimg.com", "youtube-nocookie.com",
+        "youtubei.googleapis.com", "youtube.googleapis.com", "yt3.ggpht.com",
+    ),
+    "Google Drive": ("drive.google.com", "docs.google.com", "drive.googleapis.com"),
+    "Google Play": ("play.google.com", "play.googleapis.com", "android.clients.google.com"),
+    "Google Maps": ("maps.google.com", "maps.googleapis.com", "maps.gstatic.com"),
+    "Google Photos": ("photos.google.com", "photoslibrary.googleapis.com"),
+    "Google Meet": ("meet.google.com",),
+    "Gmail": ("gmail.com", "mail.google.com", "gmail.googleapis.com"),
     "WhatsApp": ("whatsapp.com", "whatsapp.net"),
     "Facebook": ("facebook.com", "fbsbx.com"),
     "Messenger": ("messenger.com",),
@@ -18,7 +28,11 @@ SERVICE_DOMAINS = {
     "Spotify": ("spotify.com", "scdn.co"),
     "Discord": ("discord.com", "discord.gg", "discordapp.com", "discordapp.net"),
     "Twitch": ("twitch.tv", "ttvnw.net"),
-    "Google": ("1e100.net", "google.com", "googleusercontent.com", "gstatic.com"),
+    "Google": ("www.google.com",),
+    "Google infrastructure": (
+        "1e100.net", "google.com", "googleusercontent.com", "gstatic.com", "googleapis.com",
+        "ggpht.com", "gvt1.com", "gvt2.com",
+    ),
 }
 
 
@@ -26,11 +40,12 @@ def domain_matches(hostname, domain):
     return hostname == domain or hostname.endswith("." + domain)
 
 
+@lru_cache(maxsize=4096)
 def service_name(hostname):
     if domain_matches(hostname, "fbcdn.net"):
         if any(label.startswith("instagram-") or label == "instagram" for label in hostname.split(".")):
             return "Instagram"
-        return "Meta"
+        return "Meta infrastructure"
     for name, domains in SERVICE_DOMAINS.items():
         if any(domain_matches(hostname, domain) for domain in domains):
             return name
@@ -56,14 +71,19 @@ def resolve_destinations(path, stop):
         try:
             with database(path) as db:
                 addresses = db.execute("""
-                    SELECT traffic.host
-                    FROM host_minutes AS traffic
+                    WITH traffic AS (
+                        SELECT host, bytes FROM host_minutes WHERE minute >= ?
+                        UNION ALL
+                        SELECT host, download + upload FROM destination_minutes
+                        WHERE minute >= ? AND hostname = ''
+                    )
+                    SELECT traffic.host FROM traffic
                     LEFT JOIN destination_names AS names ON names.host = traffic.host
-                    WHERE traffic.minute >= ? AND (names.expires IS NULL OR names.expires <= ?)
+                    WHERE names.expires IS NULL OR names.expires <= ?
                     GROUP BY traffic.host
                     ORDER BY SUM(traffic.bytes) DESC
                     LIMIT 12
-                """, (now - 86400, now)).fetchall()
+                """, (now - 86400, now - 86400, now)).fetchall()
             for (address,) in addresses:
                 if stop.is_set():
                     return

@@ -81,7 +81,11 @@ Set `"hosts": true` in the JSON settings to collect IPv4 and IPv6 destinations. 
 
 With a Docker installation, you can use `conntrack` from the host by setting `"conntrack_on_host": true`. Install `conntrack`, `nsenter`, and `sysctl` on the host. The collector enters the AWG container's network namespace and enables byte accounting when that namespace changes. With `conntrack_on_host` disabled, the collector runs `conntrack` inside the container.
 
-Set `"resolve_hostnames": true` to look up reverse DNS records for destination IPs. Matching destinations are grouped by service, such as Instagram, YouTube or Telegram. The dashboard displays the hostname where available and falls back to the IP when reverse DNS has no useful answer. A PTR record identifies the destination host and shared infrastructure can serve multiple services. Short flows can fall between conntrack snapshots, so the destination totals can differ from the overall AWG counters.
+Set `"resolve_hostnames": true` to look up reverse DNS records for destination IPs. With `"capture_metadata": true`, the collector also observes DNS requests and matching responses on the AWG interface, as well as visible server names from TCP TLS and QUIC v1/v2 Initial handshakes. Install `tcpdump`, `python3-dpkt` and `python3-cryptography` on Debian or Ubuntu to use this option. Packet data is inspected in memory. The database stores hostnames, their source and aggregate byte counts.
+
+The collector prefers the server name on a specific flow, then a DNS name matched to that client's destination, then a PTR hostname. YouTube-specific hostnames are grouped under YouTube. Names such as `*.1e100.net` identify shared Google infrastructure. Encrypted DNS, encrypted ClientHello and invisible handshakes can limit identification. Short flows can fall between conntrack snapshots, so the destination totals can differ from the AWG counters.
+
+The dashboard separates incoming and outgoing traffic from the client's perspective. Historical destination rows that only have a total remain visible in the total. Volume labels use decimal units, with 1 MB equal to 1,000,000 bytes. The diagnostics section shows observed minutes, minute-average peak rates, newly observed flows, the share of destination traffic identified by each source, and the current state of the collectors.
 
 Set `"clients_table": "/opt/amnezia/awg/clientsTable"` to read client names assigned in Amnezia. For Docker, this path is inside the AWG container. Explicit names in `labels` take priority.
 
@@ -101,6 +105,8 @@ Set `"clients_table": "/opt/amnezia/awg/clientsTable"` to read client names assi
 | `conntrack_bin` | `conntrack` | Conntrack command |
 | `conntrack_on_host` | `false` | Use the host's conntrack in the AWG container's network namespace |
 | `resolve_hostnames` | `false` | Resolve destination hostnames and group recognized services |
+| `capture_metadata` | `false` | Observe client DNS and visible TLS and QUIC server names |
+| `tcpdump_bin` | `tcpdump` | Host packet capture command |
 | `clients_table` | — | Path to Amnezia's client names table |
 
 For manual operation on the VPS, run `python3 main.py --config settings.json`. Use `python3 main.py --help` to see the command-line options.
@@ -112,6 +118,7 @@ For manual operation on the VPS, run `python3 main.py --config settings.json`. U
 | `main.py` | Settings, HTTP routes, and process startup |
 | `collector.py` | AWG polling and counter deltas |
 | `hosts.py` | Conntrack snapshots and destination attribution |
+| `capture.py`, `wire_names.py` | AWG metadata capture and DNS, TLS and QUIC name parsing |
 | `storage.py` | SQLite schema, writes, and retention |
 | `reports.py` | Time-range validation, chart buckets, and rankings |
 | `dashboard/` | Interface, translations, and chart rendering |

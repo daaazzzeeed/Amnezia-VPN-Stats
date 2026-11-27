@@ -34,6 +34,14 @@ def initialize(path):
                 PRIMARY KEY (peer, minute, host)
             );
             CREATE INDEX IF NOT EXISTS host_minutes_time ON host_minutes(minute);
+            CREATE TABLE IF NOT EXISTS destination_minutes (
+                peer TEXT NOT NULL, minute INTEGER NOT NULL, host TEXT NOT NULL,
+                hostname TEXT NOT NULL, source TEXT NOT NULL,
+                download INTEGER NOT NULL, upload INTEGER NOT NULL,
+                active INTEGER NOT NULL, flows INTEGER NOT NULL,
+                PRIMARY KEY (peer, minute, host, hostname, source)
+            );
+            CREATE INDEX IF NOT EXISTS destination_minutes_time ON destination_minutes(minute);
             CREATE TABLE IF NOT EXISTS destination_names (
                 host TEXT PRIMARY KEY, hostname TEXT NOT NULL,
                 service TEXT NOT NULL, expires INTEGER NOT NULL
@@ -74,19 +82,23 @@ def save_traffic(db, peer, start, end, download, upload):
 
 def save_host_traffic(db, totals, start, end):
     rows = (
-        (peer, minute, host, volume, seconds)
-        for (peer, host), total in totals.items()
-        for minute, seconds, (volume,) in split_by_minute(start, end, total)
+        (peer, minute, host, hostname, source, received, sent, seconds, flows if minute == start // 60 * 60 else 0)
+        for (peer, host, hostname, source), (download, upload, flows) in totals.items()
+        for minute, seconds, (received, sent) in split_by_minute(start, end, download, upload)
     )
     db.executemany("""
-        INSERT INTO host_minutes (peer, minute, host, bytes, active) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(peer, minute, host) DO UPDATE SET
-            bytes=bytes+excluded.bytes, active=min(60, active+excluded.active)
+        INSERT INTO destination_minutes
+            (peer, minute, host, hostname, source, download, upload, active, flows)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(peer, minute, host, hostname, source) DO UPDATE SET
+            download=download+excluded.download, upload=upload+excluded.upload,
+            active=min(60, active+excluded.active), flows=flows+excluded.flows
     """, rows)
 
 
 def delete_old_history(db, cutoff):
     db.execute("DELETE FROM minutes WHERE minute < ?", (cutoff,))
     db.execute("DELETE FROM host_minutes WHERE minute < ?", (cutoff,))
+    db.execute("DELETE FROM destination_minutes WHERE minute < ?", (cutoff,))
     db.execute("DELETE FROM destination_names WHERE expires < ?", (cutoff,))
     db.execute("DELETE FROM peers WHERE seen < ?", (cutoff,))

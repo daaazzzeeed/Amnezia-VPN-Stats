@@ -60,9 +60,16 @@
       <header class="panel-header">
         <div><h2 id="chart-title" data-text="trafficOverTime"></h2><p id="chart-meta" data-text="trafficPerBucket"></p></div>
         <div class="chart-controls">
-          <div class="segmented" id="chart-mode" role="group" data-label="chartMode" hidden>
-            <button type="button" data-mode="hosts" data-text="byHost" aria-pressed="true"></button>
-            <button type="button" data-mode="all" data-text="allTraffic" aria-pressed="false"></button>
+          <div class="chart-options">
+            <div class="segmented" id="chart-mode" role="group" data-label="chartMode" hidden>
+              <button type="button" data-mode="hosts" data-text="byHost" aria-pressed="true"></button>
+              <button type="button" data-mode="all" data-text="allTraffic" aria-pressed="false"></button>
+            </div>
+            <div class="segmented" id="direction" role="group" data-label="direction" hidden>
+              <button type="button" data-direction="both" data-text="bothDirections" aria-pressed="true"></button>
+              <button type="button" data-direction="download" data-text="download" aria-pressed="false"></button>
+              <button type="button" data-direction="upload" data-text="upload" aria-pressed="false"></button>
+            </div>
           </div>
           <div class="chart-legend" id="legend" data-label="legend"></div>
         </div>
@@ -72,6 +79,7 @@
         <div class="chart-tooltip" id="tooltip" role="status" hidden></div>
         <div class="chart-empty" id="chart-empty" data-text="noData" hidden></div>
       </div>
+      <p id="chart-direction-note" class="panel-note" hidden></p>
     </section>
 
     <section class="panel ranking" aria-labelledby="ranking-title">
@@ -79,16 +87,39 @@
         <div><h2 id="ranking-title" data-text="topHosts"></h2><p data-text="rankingNote"></p></div>
         <div class="segmented" id="sort" role="group" data-label="rankBy" hidden>
           <button type="button" data-sort="bytes" data-text="byTraffic" aria-pressed="true"></button>
+          <button type="button" data-sort="download" data-text="download" aria-pressed="false"></button>
+          <button type="button" data-sort="upload" data-text="upload" aria-pressed="false"></button>
           <button type="button" data-sort="active" data-text="byTime" aria-pressed="false"></button>
         </div>
       </header>
       <p class="ranking-empty" id="ranking-empty" hidden></p>
       <div class="table-wrap" id="ranking-table" hidden>
         <table>
-          <thead><tr><th scope="col" data-text="destination"></th><th scope="col" data-text="traffic"></th><th scope="col" data-text="share"></th><th scope="col" data-text="activity"></th></tr></thead>
+          <thead><tr><th scope="col" data-text="destination"></th><th scope="col" data-text="download"></th><th scope="col" data-text="upload"></th><th scope="col" data-text="totalShort"></th><th scope="col" data-text="share"></th><th scope="col" data-text="activity"></th></tr></thead>
           <tbody id="ranking-rows"></tbody>
         </table>
       </div>
+      <p id="ranking-legacy" class="panel-note" data-text="legacyTable" hidden></p>
+    </section>
+
+    <section id="diagnostics" class="panel" aria-labelledby="diagnostics-title" hidden>
+      <header class="panel-header"><h2 id="diagnostics-title" data-text="diagnostics"></h2></header>
+      <div class="diagnostics-grid">
+        <section class="diagnostics-block" aria-labelledby="activity-title">
+          <h3 id="activity-title" data-text="periodStats"></h3>
+          <dl id="period-stats"></dl>
+        </section>
+        <section class="diagnostics-block" aria-labelledby="attribution-title">
+          <h3 id="attribution-title" data-text="attribution"></h3>
+          <dl id="attribution-stats"></dl>
+        </section>
+        <section class="diagnostics-block" aria-labelledby="collector-title">
+          <h3 id="collector-title" data-text="collectorDiagnostics"></h3>
+          <dl id="collector-stats"></dl>
+          <p id="capture-counters" class="diagnostics-caption" hidden></p>
+        </section>
+      </div>
+      <p class="panel-note" data-text="coverageNote"></p>
     </section>
   </main>
   <dialog id="range-dialog" aria-labelledby="range-title">

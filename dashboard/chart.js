@@ -1,7 +1,9 @@
-import { byId, formatBytes, formatClock, formatDuration, formatRange, setButtons, text } from "./language.js";
+import { byId, destinationName, formatBytes, formatClock, formatDuration, formatRange, setButtons, text } from "./language.js";
 
-export const hostColors = ["#9b84fa", "#ee83ba", "#5eadef", "#65758e"];
-const totalColor = hostColors[0];
+export const hostColors = ["#9b84fa", "#ee83ba", "#5eadef", "#8298b5"];
+const downloadColor = "#86baff";
+const uploadColor = "#79dbbf";
+const noVolume = { download: 0, upload: 0, legacy: 0 };
 
 export function legendLabel(name, color) {
   const element = document.createElement("span");
@@ -12,11 +14,11 @@ export function legendLabel(name, color) {
 }
 
 function scaleCeiling(volume) {
-  const unit = 1024 ** Math.floor(Math.log(volume) / Math.log(1024));
-  const quarter = volume / unit / 4;
+  if (!volume) return 0;
+  const quarter = volume / 4;
   const base = 10 ** Math.floor(Math.log10(quarter));
   const tick = [1, 2, 2.5, 5, 10].find((value) => value * base >= quarter) || 10;
-  return tick * base * unit * 4;
+  return tick * base * 4;
 }
 
 export class TrafficChart {
@@ -34,29 +36,114 @@ export class TrafficChart {
     new ResizeObserver(() => this.redraw()).observe(this.canvas);
   }
 
-  update(report, mode) {
+  update(report, mode, direction) {
     this.report = report;
+    this.direction = direction;
     this.byHost = mode === "hosts" && report.chart_hosts.length > 0;
-    const hint = this.byHost ? ` · ${text("topFour")}` : "";
+    this.groups = this.byHost ? report.chart_groups[direction] : [];
+
+    const hint = this.byHost ? " · " + text("topFour") : "";
     const dates = formatRange(report.start, report.end);
-    byId("chart-meta").textContent = `${dates} · ${text("step")} ${formatDuration(report.step)}${hint}`;
-    byId("chart-empty").hidden = report.series.some((point) => this.hasData(point));
+    byId("chart-meta").textContent = [dates, text("step") + " " + formatDuration(report.step) + hint].join(" · ");
+    const hasData = report.series.some((point) => this.hasData(point));
+    const empty = byId("chart-empty");
+    empty.hidden = hasData;
+    empty.textContent = text(this.byHost && direction !== "both" ? "noDirectionalData" : "noData");
+
     byId("chart-mode").hidden = !report.chart_hosts.length;
+    byId("direction").hidden = false;
     setButtons(byId("chart-mode"), "mode", mode);
-    const legend = this.byHost
-      ? report.chart_hosts.map((name, index) => legendLabel(name, hostColors[index]))
-      : [legendLabel(`${text("allTraffic")} (AWG)`, totalColor)];
+    setButtons(byId("direction"), "direction", direction);
+
+    let legend;
+    if (this.byHost) {
+      legend = this.groups.map((name, index) => legendLabel(destinationName(name), hostColors[index]));
+    } else {
+      legend = [];
+      if (direction !== "upload") legend.push(legendLabel(text("download"), downloadColor));
+      if (direction !== "download") legend.push(legendLabel(text("upload"), uploadColor));
+    }
     byId("legend").replaceChildren(...legend);
+
+    const notes = [];
+    if (direction === "both" && hasData) notes.push(text("splitDirections"));
+    if (direction === "both" && this.byHost && report.stats.host.legacy) notes.push(text("legacyChart"));
+    const note = byId("chart-direction-note");
+    note.textContent = notes.join(" ");
+    note.hidden = !notes.length;
     this.redraw();
   }
 
+  volumes(point) {
+    if (!this.byHost) return [{ download: point.download, upload: point.upload, legacy: 0 }];
+    return this.groups.map((name) => point.destinations[name] || noVolume);
+  }
+
   hasData(point) {
-    return point.observed || (this.byHost && point.services.some(Boolean));
+    if (!this.byHost) return point.observed;
+    return this.volumes(point).some((value) => this.direction === "both"
+      ? value.download + value.upload + value.legacy > 0 : value[this.direction] > 0);
+  }
+
+  bars(point) {
+    const above = [];
+    const below = [];
+    for (const [index, volume] of this.volumes(point).entries()) {
+      const color = hostColors[index];
+      if (this.direction !== "upload") {
+        above.push([volume.download, this.byHost ? color : downloadColor, 1]);
+      }
+      if (this.direction === "both") {
+        above.push([volume.legacy, color, 0.3]);
+        below.push([volume.upload, this.byHost ? color : uploadColor, 0.84]);
+      } else if (this.direction === "upload") {
+        above.push([volume.upload, this.byHost ? color : uploadColor, 1]);
+      }
+    }
+    return { above, below };
   }
 
   redraw() {
     this.draw();
     this.updateTooltip();
+  }
+
+  drawAxes(plot, start, end, width) {
+    const ctx = this.context;
+    const { left, right, top, bottom, baseline, positive, negative, scale } = plot;
+    ctx.font = '12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#a1adc4";
+
+    function tick(value, y, negativeTick = false) {
+      ctx.strokeStyle = value ? "#263044" : "#49607d";
+      ctx.beginPath();
+      ctx.moveTo(left, y);
+      ctx.lineTo(right, y);
+      ctx.stroke();
+      const label = value ? (negativeTick ? "−" : "") + formatBytes(value) : "0";
+      ctx.fillText(label, left - 10, y);
+    }
+
+    tick(0, baseline);
+    for (const [maximum, sign] of [[positive, -1], [negative, 1]]) {
+      if (!maximum) continue;
+      const divisions = Math.min(4, Math.max(1, Math.floor(maximum * scale / 34)));
+      for (let index = 1; index <= divisions; index++) {
+        const value = maximum * index / divisions;
+        const y = Math.max(top, Math.min(bottom, baseline + value * scale * sign));
+        tick(value, y, sign > 0);
+      }
+    }
+
+    const tickCount = width < 510 ? 3 : 5;
+    for (let index = 0; index < tickCount; index++) {
+      const fraction = index / (tickCount - 1);
+      const time = Math.floor((start + (end - start) * fraction) / 60) * 60;
+      ctx.textAlign = index === 0 ? "left" : index === tickCount - 1 ? "right" : "center";
+      ctx.fillText(formatClock(time, end - start > 86400), left + (right - left) * fraction, bottom + 18);
+    }
   }
 
   draw() {
@@ -69,56 +156,79 @@ export class TrafficChart {
     const ctx = this.context;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     if (!width || !height) return;
-    const left = 75;
+
+    const bars = series.map((point) => this.bars(point));
+    function maximum(side) {
+      return Math.max(0, ...bars.map((entry) => entry[side].reduce((total, [bytes]) => total + bytes, 0)));
+    }
+
+    const left = width < 510 ? 66 : 92;
     const right = width - 10;
     const top = 12;
     const bottom = height - 31;
     const column = (right - left) * step / (end - start);
-    this.plot = { left, right, column };
+    const highest = maximum("above");
+    const lowest = maximum("below");
+    const positive = scaleCeiling(highest || (!lowest ? 1000 : 0));
+    const negative = lowest ? scaleCeiling(Math.max(lowest, highest / 7)) : 0;
+    const scale = (bottom - top) / (positive + negative);
+    const baseline = top + positive * scale;
+    this.plot = { left, right, top, bottom, column, positive, negative, baseline, scale };
+    this.drawAxes(this.plot, start, end, width);
 
-    const stacks = series.map((point) => this.byHost ? point.services : [point.download + point.upload]);
-    const volumes = stacks.map((stack) => stack.reduce((total, bytes) => total + bytes, 0));
-    const maximum = scaleCeiling(Math.max(1024, ...volumes));
-    ctx.font = '12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#a1adc4";
-    ctx.strokeStyle = "#263044";
-    for (let index = 0; index <= 4; index++) {
-      const fraction = index / 4;
-      const y = top + fraction * (bottom - top);
-      ctx.beginPath();
-      ctx.moveTo(left, y);
-      ctx.lineTo(right, y);
-      ctx.stroke();
-      ctx.fillText(index === 4 ? "0" : formatBytes(maximum * (1 - fraction)), left - 10, y);
-    }
-
-    for (const [index, stack] of stacks.entries()) {
+    for (const [index, { above, below }] of bars.entries()) {
       const x = left + index * column;
       const barWidth = Math.max(0, Math.min(column, right - x) - 2);
-      let y = bottom;
-      for (const [layer, volume] of stack.entries()) {
-        const barHeight = volume * (bottom - top) / maximum;
-        ctx.fillStyle = this.byHost ? hostColors[layer] : totalColor;
-        y -= barHeight;
-        ctx.fillRect(x + 1, y, barWidth, barHeight);
+      for (const [parts, sign] of [[above, -1], [below, 1]]) {
+        let y = baseline;
+        for (const [value, color, alpha] of parts) {
+          if (!value) continue;
+          const barHeight = value * scale;
+          ctx.fillStyle = color;
+          ctx.globalAlpha = alpha;
+          const next = y + sign * barHeight;
+          ctx.fillRect(x + 1, Math.min(y, next), barWidth, barHeight);
+          y = next;
+        }
       }
     }
-
-    ctx.fillStyle = "#a1adc4";
-    const tickCount = width < 510 ? 3 : 5;
-    for (let index = 0; index < tickCount; index++) {
-      const fraction = index / (tickCount - 1);
-      const time = Math.floor((start + (end - start) * fraction) / 60) * 60;
-      ctx.textAlign = index === 0 ? "left" : index === tickCount - 1 ? "right" : "center";
-      ctx.fillText(formatClock(time, end - start > 86400), left + (right - left) * fraction, bottom + 18);
-    }
+    ctx.globalAlpha = 1;
 
     if (this.hover >= 0 && this.hover < series.length && byId("chart-empty").hidden) {
       ctx.fillStyle = "#dee5ff25";
       const x = left + this.hover * column;
       ctx.fillRect(x, top, Math.min(column, right - x), bottom - top);
+    }
+  }
+
+  addTooltipRow(label, color, values) {
+    const row = document.createElement("div");
+    row.className = "tooltip-row";
+    const amount = document.createElement("span");
+    amount.className = "tooltip-values";
+    amount.textContent = values;
+    row.append(legendLabel(label, color), amount);
+    this.tooltip.append(row);
+  }
+
+  tooltipVolumes(point) {
+    if (!this.byHost) {
+      if (this.direction !== "upload") {
+        this.addTooltipRow(text("download"), downloadColor, formatBytes(point.download));
+      }
+      if (this.direction !== "download") {
+        this.addTooltipRow(text("upload"), uploadColor, formatBytes(point.upload));
+      }
+      return;
+    }
+
+    for (const [index, volume] of this.volumes(point).entries()) {
+      const parts = [];
+      const historicalOnly = volume.legacy && !volume.download && !volume.upload;
+      if (this.direction !== "upload" && !historicalOnly) parts.push("↓ " + formatBytes(volume.download));
+      if (this.direction !== "download" && !historicalOnly) parts.push("↑ " + formatBytes(volume.upload));
+      if (this.direction === "both" && volume.legacy) parts.push(text("legacy") + " " + formatBytes(volume.legacy));
+      this.addTooltipRow(destinationName(this.groups[index]), hostColors[index], parts.join(" · "));
     }
   }
 
@@ -131,25 +241,13 @@ export class TrafficChart {
     const title = document.createElement("strong");
     title.textContent = formatRange(point.time, point.end);
     this.tooltip.replaceChildren(title);
-
-    if (!this.hasData(point)) {
-      this.tooltip.append(text("noSample"));
-    } else {
-      const values = this.byHost
-        ? this.report.chart_hosts.map((name, index) => [name, point.services[index], hostColors[index]])
-        : [[text("download"), point.download, "#86baff"], [text("upload"), point.upload, "#79dbbf"]];
-      for (const [name, value, color] of values) {
-        const row = document.createElement("div");
-        row.className = "tooltip-row";
-        row.append(legendLabel(name, color), document.createTextNode(formatBytes(value)));
-        this.tooltip.append(row);
-      }
-    }
+    if (this.hasData(point)) this.tooltipVolumes(point);
+    else this.tooltip.append(text("noSample"));
 
     const x = this.plot.left + this.hover * this.plot.column;
     const width = this.tooltip.offsetWidth;
     const left = x + 12 + width > this.canvas.clientWidth ? Math.max(0, x - width - 8) : x + 12;
-    this.tooltip.style.left = `${left}px`;
+    this.tooltip.style.left = left + "px";
   }
 
   setHover(index) {

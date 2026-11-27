@@ -18,8 +18,16 @@ const messages = {
   customRange: ["Свой период", "Custom range"],
   periodTotals: ["Итоги за период", "Totals for this range"],
   totalTraffic: ["Всего трафика", "Total traffic"],
-  download: ["Скачано", "Downloaded"],
-  upload: ["Отправлено", "Uploaded"],
+  download: ["Входящий", "Incoming"],
+  upload: ["Исходящий", "Outgoing"],
+  totalShort: ["Всего", "Total"],
+  direction: ["Направление трафика", "Traffic direction"],
+  bothDirections: ["Оба", "Both"],
+  splitDirections: ["Входящий выше нуля, исходящий ниже.", "Incoming above zero, outgoing below."],
+  legacyChart: ["История без направления показана полупрозрачно.", "History without direction is shown in muted colors."],
+  legacyTable: ["Часть исторического трафика есть только в колонке «Всего».", "Some historical traffic is available in the Total column only."],
+  legacy: ["Без направления", "Direction unavailable"],
+  noDirectionalData: ["Нет замеров для этого направления", "No measurements for this direction"],
   clientActive: ["Активность клиента", "Client activity"],
   clientsActive: ["Активность клиентов", "Client activity"],
   activeHint: ["Сумма интервалов с изменениями счётчиков клиентов", "Sum of intervals in which client counters changed"],
@@ -34,7 +42,7 @@ const messages = {
   topHosts: ["Топ сервисов и хостов", "Top services and hosts"],
   rankingNote: ["Доля от трафика в снимках conntrack", "Share of traffic seen in conntrack snapshots"],
   rankBy: ["Сортировка хостов", "Rank destinations"],
-  byTraffic: ["По трафику", "By traffic"],
+  byTraffic: ["По объёму", "By volume"],
   byTime: ["По времени", "By active time"],
   destination: ["Сервис или хост", "Service or host"],
   traffic: ["Трафик", "Traffic"],
@@ -71,13 +79,49 @@ const messages = {
   retry: ["Дашборд не смог обновить данные. Повторим автоматически.", "Could not refresh data. Retrying automatically."],
   invalidDuration: ["Укажи целую положительную длительность в пределах поддерживаемых дат.", "Enter a positive whole-number duration within the supported dates."],
   invalidDates: ["Укажи начало и конец. Конец должен быть позже начала.", "Enter a start and end time. The end must follow the start."],
+  diagnostics: ["Статистика и диагностика", "Statistics and diagnostics"],
+  periodStats: ["За выбранный период", "Selected range"],
+  observedMinutes: ["Минут с замерами", "Minutes with samples"],
+  activePeers: ["Клиентов с трафиком", "Clients with traffic"],
+  trackedAddresses: ["IP назначения", "Destination IPs"],
+  newFlows: ["Новые потоки в замерах", "New flows in samples"],
+  averageRate: ["Средняя скорость ↓ / ↑", "Average rate ↓ / ↑"],
+  peakRate: ["Пик за минуту ↓ / ↑", "Peak minute rate ↓ / ↑"],
+  attribution: ["Распознавание ресурсов", "Destination identification"],
+  trackedTraffic: ["Учтено conntrack", "Seen by conntrack"],
+  identifiedTraffic: ["Отнесено к сервисам", "Assigned to services"],
+  tlsEvidence: ["TLS SNI", "TLS SNI"],
+  quicEvidence: ["QUIC SNI", "QUIC SNI"],
+  dnsEvidence: ["DNS клиента", "Client DNS"],
+  ptrEvidence: ["Обратный DNS (PTR)", "Reverse DNS (PTR)"],
+  ipEvidence: ["Только IP", "IP only"],
+  collectorDiagnostics: ["Сбор на сервере", "Server collection"],
+  sampleFrequency: ["Интервал замеров", "Sampling interval"],
+  awgSample: ["Последний замер AWG", "Latest AWG sample"],
+  conntrackSample: ["Последний замер conntrack", "Latest conntrack sample"],
+  visibleFlows: ["Потоков в текущем замере", "Flows in latest sample"],
+  metadataCapture: ["Сбор DNS и SNI", "DNS and SNI capture"],
+  latestPacket: ["Последний пакет для разбора", "Latest inspected packet"],
+  captureListening: ["Работает", "Running"],
+  captureWaiting: ["Запускается", "Starting"],
+  captureDisabled: ["Выключен", "Disabled"],
+  captureError: ["Ошибка сбора", "Capture error"],
+  captureEvents: ["С запуска", "Since startup"],
+  hiddenSni: ["Скрытое имя", "Hidden name"],
+  coverageNote: [
+    "Conntrack может пропускать короткие потоки. TLS и QUIC дают видимые имена, а DNS клиента связывает домен с IP. Общая инфраструктура учитывается отдельно от конкретных сервисов.",
+    "Conntrack snapshots may miss short flows. TLS and QUIC expose visible names, while client DNS links domains to IPs. Shared infrastructure is counted separately from specific services.",
+  ],
+  googleInfrastructure: ["Инфраструктура Google", "Google infrastructure"],
+  metaInfrastructure: ["Инфраструктура Meta", "Meta infrastructure"],
 };
 
 const localeKey = "amnezia-vpn-stats.language";
 const byteUnits = [
-  ["Б", "КиБ", "МиБ", "ГиБ", "ТиБ"],
-  ["B", "KiB", "MiB", "GiB", "TiB"],
+  ["Б", "Кб", "Мб", "Гб", "Тб"],
+  ["B", "KB", "MB", "GB", "TB"],
 ];
+const rateUnits = [["бит/с", "Кбит/с", "Мбит/с", "Гбит/с"], ["bit/s", "kbit/s", "Mbit/s", "Gbit/s"]];
 const durationUnits = [["с", "мин", "ч"], ["s", "min", "h"]];
 
 let language = "ru";
@@ -133,9 +177,32 @@ export function formatNumber(number) {
 }
 
 export function formatBytes(bytes) {
-  const units = byteUnits[language === "en" ? 1 : 0];
-  const power = Math.max(0, Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024))));
-  return `${formatNumber(bytes / (1024 ** power))} ${units[power]}`;
+  return formatQuantity(bytes, byteUnits);
+}
+
+export function formatRate(bitsPerSecond) {
+  return formatQuantity(bitsPerSecond, rateUnits);
+}
+
+function formatQuantity(value, unitOptions) {
+  const units = unitOptions[language === "en" ? 1 : 0];
+  let index = 0;
+  while (value >= 1000 && index < units.length - 1) {
+    value /= 1000;
+    index += 1;
+  }
+  return `${formatNumber(value)} ${units[index]}`;
+}
+
+export function destinationName(name) {
+  if (name === "Google infrastructure") return text("googleInfrastructure");
+  if (name === "Meta infrastructure") return text("metaInfrastructure");
+  return name;
+}
+
+export function evidenceName(source) {
+  const labels = { tls: "tlsEvidence", quic: "quicEvidence", dns: "dnsEvidence", ptr: "ptrEvidence", ip: "ipEvidence" };
+  return text(labels[source]);
 }
 
 export function formatDuration(seconds) {

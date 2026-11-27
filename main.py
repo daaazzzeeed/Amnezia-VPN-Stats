@@ -1,6 +1,7 @@
 import argparse
 import json
 import logging
+import shutil
 import signal
 import sqlite3
 import threading
@@ -20,12 +21,13 @@ ASSETS = {
     "/dashboard.css": ("dashboard.css", "text/css"),
     "/dashboard.js": ("dashboard.js", "text/javascript"),
     "/chart.js": ("chart.js", "text/javascript"),
+    "/diagnostics.js": ("diagnostics.js", "text/javascript"),
     "/language.js": ("language.js", "text/javascript"),
     "/range.js": ("range.js", "text/javascript"),
 }
 
 
-def handler_for(args, state):
+def handler_for(args, state, observed_names):
     class DashboardHandler(BaseHTTPRequestHandler):
         def do_GET(self):
             url = urlsplit(self.path)
@@ -51,6 +53,8 @@ def handler_for(args, state):
                 self.send_error(503, "History unavailable")
                 return
             report.update(state, hosts_enabled=args.hosts)
+            report["capture"] = observed_names.snapshot() if observed_names else {"state": "disabled"}
+            report["sample_interval"] = args.interval
             self.send_body(json.dumps(report).encode(), "application/json")
 
         def send_body(self, body, content_type):
@@ -86,6 +90,8 @@ def read_settings(path):
         "labels": (str, type(None)),
         "clients_table": (str, type(None)),
         "resolve_hostnames": (bool,),
+        "capture_metadata": (bool,),
+        "tcpdump_bin": (str,),
     }
     settings = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(settings, dict):
@@ -118,6 +124,8 @@ def parse_args():
     parser.add_argument("--labels", type=Path, help="JSON file mapping VPN addresses or peer keys to names")
     parser.add_argument("--clients-table", help="path to the Amnezia clientsTable in the AWG installation")
     parser.add_argument("--resolve-hostnames", action="store_true", help="look up destination PTR records")
+    parser.add_argument("--capture-metadata", action="store_true", help="observe DNS and TLS/QUIC hostnames on AWG")
+    parser.add_argument("--tcpdump-bin", default="tcpdump")
     parser.add_argument("--check-config", action="store_true", help="validate settings and print the configured port")
 
     if config.config:
@@ -133,6 +141,8 @@ def parse_args():
         parser.error("Invalid dashboard port.")
     if args.conntrack_on_host and not (args.hosts and args.container):
         parser.error("--conntrack-on-host requires --hosts and --container.")
+    if args.capture_metadata and not args.hosts:
+        parser.error("--capture-metadata requires --hosts.")
     return args
 
 
@@ -155,19 +165,36 @@ def main():
         labels = read_labels(args.labels)
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from error
+    observed_names = None
+    if args.capture_metadata:
+        if not shutil.which(args.tcpdump_bin):
+            raise SystemExit("Traffic metadata capture requires tcpdump on the host.")
+        try:
+            from capture import ObservedNames, capture_metadata
+        except ImportError as error:
+            raise SystemExit(f"Traffic metadata capture requires dpkt and cryptography: {error}") from error
+        observed_names = ObservedNames()
     if args.check_config:
         print(args.port)
         return
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     initialize(args.db)
-    state = {"status": {"ok": False, "updated": 0, "message": ""}, "host_error": ""}
+    state = {
+        "status": {"ok": False, "updated": 0, "message": ""},
+        "host_error": "",
+        "flow_status": {"updated": 0, "active": 0},
+    }
     stop = threading.Event()
     signal.signal(signal.SIGTERM, stop_service)
 
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(args, state)) as server:
-        worker = threading.Thread(target=collect, args=(args, labels, state, stop), daemon=True)
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler_for(args, state, observed_names)) as server:
+        worker = threading.Thread(target=collect, args=(args, labels, state, stop, observed_names), daemon=True)
         worker.start()
+        capture = None
+        if observed_names:
+            capture = threading.Thread(target=capture_metadata, args=(args, observed_names, stop), daemon=True)
+            capture.start()
         if args.hosts and args.resolve_hostnames:
             resolver = threading.Thread(target=resolve_destinations, args=(args.db, stop), daemon=True)
             resolver.start()
@@ -179,6 +206,8 @@ def main():
         finally:
             stop.set()
             worker.join(timeout=6)
+            if capture is not None:
+                capture.join(timeout=3)
 
 
 if __name__ == "__main__":

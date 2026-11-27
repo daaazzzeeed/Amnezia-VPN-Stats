@@ -36,16 +36,20 @@ def vpn_output(container, *command):
     return result.stdout
 
 
+def container_namespace(container):
+    pid = vpn_output(None, "docker", "inspect", "--format", "{{.State.Pid}}", container).strip()
+    if int(pid) <= 0:
+        raise ValueError("The AWG container is stopped.")
+    return f"/proc/{pid}/ns/net"
+
+
 class ContainerNetwork:
     def __init__(self, container):
         self.container = container
         self.accounting_namespace = None
 
     def runner(self):
-        pid = vpn_output(None, "docker", "inspect", "--format", "{{.State.Pid}}", self.container).strip()
-        if int(pid) <= 0:
-            raise ValueError("The AWG container is stopped.")
-        namespace_path = f"/proc/{pid}/ns/net"
+        namespace_path = container_namespace(self.container)
         namespace = os.stat(namespace_path).st_ino
         run = partial(vpn_output, None, "nsenter", f"--net={namespace_path}", "--")
         if namespace != self.accounting_namespace:
@@ -118,7 +122,7 @@ def save_awg_snapshot(db, previous, current, interval):
             save_traffic(db, key, previous.timestamp, current.timestamp, download, upload)
 
 
-def collect_hosts(run, container_network, args, peers, previous, state):
+def collect_hosts(run, container_network, args, peers, previous, state, observed_names):
     addresses = {key: peer.address for key, peer in peers.items()}
     try:
         if container_network is not None:
@@ -126,7 +130,7 @@ def collect_hosts(run, container_network, args, peers, previous, state):
         flows = read_flows(run, args.conntrack_bin, addresses)
         current = Snapshot(int(time.time()), flows)
         if valid_interval(previous, current, args.interval):
-            totals = traffic_by_host(previous.values, flows)
+            totals = traffic_by_host(previous.values, flows, observed_names, current.timestamp)
             if totals:
                 with database(args.db) as db:
                     save_host_traffic(db, totals, previous.timestamp, current.timestamp)
@@ -138,10 +142,11 @@ def collect_hosts(run, container_network, args, peers, previous, state):
         return None
 
     state["host_error"] = ""
+    state["flow_status"] = {"updated": current.timestamp, "active": len(flows)}
     return newer_snapshot(previous, current)
 
 
-def collect(args, labels, state, stop):
+def collect(args, labels, state, stop, observed_names):
     run = partial(vpn_output, args.container)
     container_network = ContainerNetwork(args.container) if args.conntrack_on_host else None
     previous_peers = None
@@ -185,6 +190,8 @@ def collect(args, labels, state, stop):
             previous_peers = newer_snapshot(previous_peers, current)
             state["status"] = {"ok": True, "updated": current.timestamp, "message": ""}
             if args.hosts and not stop.is_set():
-                previous_hosts = collect_hosts(run, container_network, args, current.values, previous_hosts, state)
+                previous_hosts = collect_hosts(
+                    run, container_network, args, current.values, previous_hosts, state, observed_names
+                )
 
         stop.wait(max(0, args.interval - (time.monotonic() - started)))

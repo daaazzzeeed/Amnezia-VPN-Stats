@@ -1,9 +1,13 @@
 import { TrafficChart, hostColors, legendLabel } from "./chart.js";
-import { byId, clientName, formatBytes, formatClock, formatDuration, formatNumber,
+import { renderDiagnostics } from "./diagnostics.js";
+import { byId, clientName, destinationName, evidenceName, formatBytes, formatClock, formatDuration, formatNumber,
   preferredLanguage, setButtons, setLanguage, text } from "./language.js";
 import { rangePicker } from "./range.js";
 
-const state = { period: "24h", custom: null, client: "", sort: "bytes", mode: "hosts", report: null, failed: false };
+const state = {
+  period: "24h", custom: null, client: "", sort: "bytes", mode: "hosts",
+  direction: "both", report: null, failed: false,
+};
 const chart = new TrafficChart();
 const language = byId("language");
 const clientList = byId("client-list");
@@ -57,13 +61,23 @@ function rankingRow(service, chartHosts, hostBytes) {
   const color = hostColors[chartHosts.indexOf(service.name)] || "#65758e";
   const row = document.createElement("tr");
   const destination = row.insertCell();
-  destination.append(legendLabel(service.name, color));
+  destination.append(legendLabel(destinationName(service.name), color));
   if (service.hostname && service.hostname !== service.name) {
     const hostname = document.createElement("small");
     hostname.className = "destination-hostname";
     hostname.textContent = service.hostname;
     hostname.title = service.hostname;
     destination.append(hostname);
+  }
+  const sources = document.createElement("small");
+  sources.className = "destination-source";
+  sources.textContent = service.sources.map(evidenceName).join(" · ");
+  destination.append(sources);
+  for (const direction of ["download", "upload"]) {
+    const cell = row.insertCell();
+    cell.className = direction + "-cell";
+    cell.textContent = service.legacy && !service.download && !service.upload
+      ? "—" : formatBytes(service[direction]);
   }
   row.insertCell().textContent = formatBytes(service.bytes);
 
@@ -83,17 +97,19 @@ function rankingRow(service, chartHosts, hostBytes) {
 }
 
 function renderRanking(report) {
-  const { services, chart_hosts, host_bytes, hosts_enabled } = report;
+  const { services, chart_groups, host_bytes, hosts_enabled } = report;
   const hasHosts = services.length > 0;
   byId("sort").hidden = !hasHosts;
   byId("ranking-table").hidden = !hasHosts;
   byId("ranking-empty").hidden = hasHosts;
   byId("ranking-empty").textContent = text(hosts_enabled ? "noHosts" : "enableHosts");
+  byId("ranking-legacy").hidden = !report.stats.host.legacy;
   setButtons(byId("sort"), "sort", state.sort);
 
   const ranked = [...services].sort((left, right) => right[state.sort] - left[state.sort]
-    || left.name.localeCompare(right.name, language.value));
-  const rows = ranked.slice(0, 10).map((service) => rankingRow(service, chart_hosts, host_bytes));
+    || right.bytes - left.bytes || left.name.localeCompare(right.name, language.value));
+  const groups = chart_groups[state.direction];
+  const rows = ranked.slice(0, 10).map((service) => rankingRow(service, groups, host_bytes));
   byId("ranking-rows").replaceChildren(...rows);
 }
 
@@ -131,6 +147,7 @@ function renderSummary(report, client) {
   byId("download").textContent = observed ? formatBytes(download) : "—";
   byId("upload").textContent = observed ? formatBytes(upload) : "—";
   byId("active").textContent = observed ? formatDuration(report.active) : "—";
+  renderDiagnostics(report, download, upload);
 }
 
 function render(report) {
@@ -145,7 +162,7 @@ function render(report) {
 
   renderNotice();
   renderRanking(report);
-  chart.update(report, state.mode);
+  chart.update(report, state.mode, state.direction);
 }
 
 async function refresh() {
@@ -206,7 +223,15 @@ byId("chart-mode").addEventListener("click", (event) => {
   if (!button || !state.report) return;
   chart.clearTooltip();
   state.mode = button.dataset.mode;
-  chart.update(state.report, state.mode);
+  chart.update(state.report, state.mode, state.direction);
+});
+byId("direction").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-direction]");
+  if (!button || !state.report) return;
+  chart.clearTooltip();
+  state.direction = button.dataset.direction;
+  chart.update(state.report, state.mode, state.direction);
+  renderRanking(state.report);
 });
 byId("sort").addEventListener("click", (event) => {
   const button = event.target.closest("[data-sort]");
