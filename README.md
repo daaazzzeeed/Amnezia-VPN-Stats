@@ -2,75 +2,105 @@
 
 Lightweight Python monitoring service and web dashboard for AmneziaWG, with per-client traffic tracking, top destination IPs, and custom time ranges.
 
-## Screenshots
+## Install on a VPS
 
-These screenshots show the Russian-language dashboard with synthetic data from demo mode.
+The deployment script runs on a Linux VPS with systemd, Git, Bash, Python 3, and `flock` from util-linux. AmneziaWG must already be running on the host or in a Docker container. The service reads the AWG counters and stores minute-level history in SQLite.
 
-### Traffic overview
-
-![Dashboard overview with traffic totals for all clients, a stacked timeline, and a resource ranking](docs/screenshots/overview.png)
-
-### Client report
-
-![Six-hour traffic report for one client, with resources ranked by active time](docs/screenshots/client.png)
-
-### Custom time range
-
-![Custom range picker with start and end date fields and an option for a rolling window](docs/screenshots/custom-range.png)
-
-## Features
-
-- See downloaded and uploaded bytes, estimated traffic activity, and the latest handshake for each AmneziaWG peer.
-- Choose a preset from 15 minutes to 7 days, set a rolling duration, or select exact start and end times to the minute.
-- Optionally track IPv4 and IPv6 destinations on Linux. Rank addresses by bytes or estimated active time.
-- Keep minute-level history in local SQLite with a default retention period of 30 days. The service uses the Python standard library.
-
-## Run the demo
+On the VPS, clone the repository and run the installer.
 
 ```sh
 git clone https://github.com/daaazzzeeed/Amnezia-VPN-Stats.git
 cd Amnezia-VPN-Stats
-python3 main.py --demo
+sudo ./deploy.sh
 ```
 
-Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Demo mode uses synthetic data and needs only Python 3.
+The default setup reads the `awg0` interface on the host. If AmneziaWG runs in Docker, find the container name with `sudo docker ps`, then create a `settings.json` file. Replace the example name with your container's actual name.
 
-## Monitor a VPN server
+```json
+{
+  "container": "YOUR_AWG_CONTAINER",
+  "interface": "awg0"
+}
+```
 
-Run the service on the Linux host where AmneziaWG is installed. The process needs permission to read the AWG interface or run `docker exec` for a containerized installation.
+Run `sudo ./deploy.sh settings.json` to install with that file. The installer validates the configuration, starts the service, waits for an AWG sample, and enables the service at boot. Use these commands to inspect the service and its journal.
 
 ```sh
-# AmneziaWG installed directly on the host
-python3 main.py --interface awg0
-
-# AmneziaWG running in Docker
-python3 main.py --interface awg0 --container YOUR_AWG_CONTAINER
+sudo systemctl status amnezia-vpn-stats
+sudo journalctl -u amnezia-vpn-stats -f
 ```
 
-Add `--hosts` to collect destination IPs. This requires `conntrack`, permission to read the connection table, and `net.netfilter.nf_conntrack_acct=1` in the network namespace where the inner VPN traffic is tracked. With `--container`, the service runs `conntrack` inside that container. Short flows can fall between snapshots, so the destination totals may differ from the overall AWG counters. Service names such as YouTube appear in the demo; live destination reports currently display IP addresses.
+### Open the dashboard
 
-The web server listens on loopback. To open the dashboard from another machine, forward the port over SSH.
+The systemd service runs as root to read AWG counters and access Docker when configured. The web server listens on the VPS loopback interface. On your own machine, forward a local port over SSH.
 
 ```sh
 ssh -N -L 8765:127.0.0.1:8765 user@your-vps
 ```
 
-Then open [http://127.0.0.1:8765/](http://127.0.0.1:8765/) on your machine.
+Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Choose **Русский** or **English** in the sidebar. The browser remembers the selection.
+
+### Update
+
+Run these commands on the VPS from the same checkout.
+
+```sh
+git pull --ff-only
+sudo ./deploy.sh
+```
+
+The installed configuration lives at `/etc/amnezia-vpn-stats/settings.json`. The default database lives at `/var/lib/amnezia-vpn-stats/traffic.sqlite3`. The installer reuses both on updates. To replace settings, pass the path to a new JSON file. To keep using an existing SQLite database from a manual installation, set `db` to its absolute path before deployment.
+
+## Screenshots
+
+Example history displayed by the dashboard. The English and Russian screenshots use the same interface.
+
+### Traffic overview
+
+![English dashboard with all clients selected, traffic totals, and a destination IP ranking](docs/screenshots/overview.png)
+
+### Client report
+
+![Russian dashboard showing one client's six-hour traffic history and destination ranking by active time](docs/screenshots/client.png)
+
+### Custom time range
+
+![English range picker with start and end date fields and an option for a rolling window](docs/screenshots/custom-range.png)
+
+## Destination IP tracking
+
+Set `"hosts": true` in the JSON settings to collect IPv4 and IPv6 destinations. This requires `conntrack` and `net.netfilter.nf_conntrack_acct=1` in the network namespace where traffic from the VPN clients is tracked. If you set `container`, the collector runs `conntrack` inside that container.
+
+The dashboard displays destination IPs. It estimates active time from changes in byte counters. Short flows can fall between conntrack snapshots, so the destination totals can differ from the overall AWG counters.
 
 ## Configuration
 
-| Option | Default | Purpose |
+| Setting | Default | Purpose |
 | --- | --- | --- |
-| `--interface` | `awg0` | AmneziaWG interface to monitor |
-| `--container` | — | Docker container running AmneziaWG |
-| `--hosts` | Off | Collect destination IPs from conntrack snapshots |
-| `--interval` | `15` | Polling interval in seconds, from 1 to 60 |
-| `--retention-days` | `30` | Days of SQLite history to keep, with a minimum of 7 |
-| `--db` | `traffic.sqlite3` | Path to the SQLite database |
-| `--port` | `8765` | Local dashboard port |
-| `--labels` | — | Path to a JSON object that maps VPN addresses or peer public keys to display names |
+| `interface` | `awg0` | AmneziaWG interface to monitor |
+| `container` | — | Docker container running AmneziaWG |
+| `hosts` | `false` | Track destination IPs |
+| `interval` | `15` | Polling interval in seconds, from 1 to 60 |
+| `retention_days` | `30` | Days of SQLite history to keep, with a minimum of 7 |
+| `db` | `traffic.sqlite3` | SQLite database path, relative to the service state directory or absolute |
+| `port` | `8765` | Dashboard port on the VPS |
+| `labels` | — | Absolute path to a JSON object mapping VPN addresses or peer public keys to display names |
+| `awg_bin` | `awg` | AmneziaWG command |
+| `conntrack_bin` | `conntrack` | Conntrack command |
 
-For a full list of flags, run `python3 main.py --help`.
+For manual operation on the VPS, run `python3 main.py --config settings.json`. Use `python3 main.py --help` to see the command-line options.
+
+## Code layout
+
+| File | Responsibility |
+| --- | --- |
+| `main.py` | Settings, HTTP routes, and process startup |
+| `collector.py` | AWG polling and counter deltas |
+| `hosts.py` | Conntrack snapshots and destination attribution |
+| `storage.py` | SQLite schema, writes, and retention |
+| `reports.py` | Time-range validation, chart buckets, and rankings |
+| `dashboard/` | Interface, translations, and chart rendering |
+| `deploy.sh` | VPS installation and updates through systemd |
 
 ## License
 

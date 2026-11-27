@@ -11,3 +11,5 @@ __pycache__/
 *.db-*
 labels.json
 .env
+
+settings.json

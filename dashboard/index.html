@@ -4,111 +4,120 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>VPN Monitor · Трафик</title>
+  <title>VPN Monitor</title>
   <link rel="stylesheet" href="/dashboard.css">
-  <script src="/dashboard.js" defer></script>
+  <script type="module" src="/dashboard.js"></script>
 </head>
 <body>
   <aside class="sidebar">
-    <a class="brand" href="/" aria-label="VPN Monitor, обзор">
+    <a class="brand" href="/" data-label="brand">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       <span><strong>VPN Monitor</strong><small>AmneziaWG 3.1</small></span>
     </a>
     <div class="sidebar-main">
-      <div class="sidebar-label"><h2>Клиенты</h2><span id="client-count"></span></div>
-      <nav id="client-list" aria-label="Выбрать клиента"><p class="muted">Загрузка…</p></nav>
+      <div class="sidebar-label"><h2 data-text="clients"></h2><span id="client-count"></span></div>
+      <nav id="client-list" data-label="chooseClient"><p class="muted" data-text="loading"></p></nav>
     </div>
-    <div class="sidebar-footer">
-      <span class="status-dot"></span>
-      <div><strong id="source">Подключение</strong><small id="updated">Ожидание данных</small></div>
+    <div class="sidebar-bottom">
+      <div class="sidebar-settings">
+        <label for="language" data-text="language"></label>
+        <select id="language">
+          <option value="ru" lang="ru">Русский</option>
+          <option value="en" lang="en">English</option>
+        </select>
+      </div>
+      <div class="sidebar-footer">
+        <span class="status-dot"></span>
+        <div><strong id="source" data-text="connecting"></strong><small id="updated" data-text="waiting"></small></div>
+      </div>
     </div>
   </aside>
 
   <main>
     <header class="page-header">
-      <div><h1 id="page-title">Обзор трафика</h1><p id="context">Все клиенты</p></div>
-      <div class="segmented" id="periods" role="group" aria-label="Период">
-        <button type="button" data-period="15m" aria-pressed="false">15 мин</button>
-        <button type="button" data-period="1h" aria-pressed="false">1 час</button>
-        <button type="button" data-period="6h" aria-pressed="false">6 ч</button>
-        <button type="button" data-period="12h" aria-pressed="false">12 ч</button>
-        <button type="button" data-period="24h" aria-pressed="true">24 часа</button>
-        <button type="button" data-period="7d" aria-pressed="false">7 дней</button>
-        <button type="button" id="open-range" data-period="custom" aria-pressed="false" aria-haspopup="dialog">Свой период</button>
+      <div><h1 id="page-title" data-text="overview"></h1><p id="context" data-text="allClients"></p></div>
+      <div class="segmented" id="periods" role="group" data-label="period">
+        <button type="button" data-period="15m" data-text="15m" aria-pressed="false"></button>
+        <button type="button" data-period="1h" data-text="1h" aria-pressed="false"></button>
+        <button type="button" data-period="6h" data-text="6h" aria-pressed="false"></button>
+        <button type="button" data-period="12h" data-text="12h" aria-pressed="false"></button>
+        <button type="button" data-period="24h" data-text="24h" aria-pressed="true"></button>
+        <button type="button" data-period="7d" data-text="7d" aria-pressed="false"></button>
+        <button type="button" data-period="custom" data-text="customRange" aria-pressed="false" aria-haspopup="dialog"></button>
       </div>
     </header>
 
     <p id="notice" class="notice" role="status" hidden></p>
 
-    <section class="metrics" aria-label="Итоги за период">
-      <div class="metric"><div><span class="metric-icon violet" aria-hidden="true">∿</span>Всего трафика</div><strong id="total">—</strong></div>
-      <div class="metric"><div><span class="metric-icon blue" aria-hidden="true">↓</span>Скачано</div><strong id="download">—</strong></div>
-      <div class="metric"><div><span class="metric-icon green" aria-hidden="true">↑</span>Отправлено</div><strong id="upload">—</strong></div>
-      <div class="metric"><div><span class="metric-icon amber" aria-hidden="true">◷</span><span id="active-label">Активность клиентов</span></div><strong id="active">—</strong></div>
+    <section class="metrics" data-label="periodTotals">
+      <div class="metric"><div><span class="metric-icon violet" aria-hidden="true">∿</span><span data-text="totalTraffic"></span></div><strong id="total">—</strong></div>
+      <div class="metric"><div><span class="metric-icon blue" aria-hidden="true">↓</span><span data-text="download"></span></div><strong id="download">—</strong></div>
+      <div class="metric"><div><span class="metric-icon green" aria-hidden="true">↑</span><span data-text="upload"></span></div><strong id="upload">—</strong></div>
+      <div class="metric"><div><span class="metric-icon amber" aria-hidden="true">◷</span><span id="active-label" data-text="clientsActive"></span></div><strong id="active">—</strong></div>
     </section>
 
     <section class="panel chart-panel" aria-labelledby="chart-title">
       <header class="panel-header">
-        <div><h2 id="chart-title">Трафик по времени</h2><p id="chart-meta">Объём трафика по интервалам</p></div>
+        <div><h2 id="chart-title" data-text="trafficOverTime"></h2><p id="chart-meta" data-text="trafficPerBucket"></p></div>
         <div class="chart-controls">
-          <div class="segmented" id="chart-mode" role="group" aria-label="Данные на графике" hidden>
-            <button type="button" data-mode="hosts" aria-pressed="true">По хостам</button>
-            <button type="button" data-mode="all" aria-pressed="false">Весь трафик</button>
+          <div class="segmented" id="chart-mode" role="group" data-label="chartMode" hidden>
+            <button type="button" data-mode="hosts" data-text="byHost" aria-pressed="true"></button>
+            <button type="button" data-mode="all" data-text="allTraffic" aria-pressed="false"></button>
           </div>
-          <div class="chart-legend" id="legend" aria-label="Обозначения на графике"></div>
+          <div class="chart-legend" id="legend" data-label="legend"></div>
         </div>
       </header>
-      <div class="chart-frame" id="chart-frame">
-        <canvas id="traffic-chart" tabindex="0" aria-label="График трафика. Стрелки влево и вправо показывают соседние интервалы."></canvas>
+      <div class="chart-frame">
+        <canvas id="traffic-chart" tabindex="0" data-label="chartKeyboard"></canvas>
         <div class="chart-tooltip" id="tooltip" role="status" hidden></div>
-        <div class="chart-empty" id="chart-empty" hidden>Данных за этот период пока нет</div>
+        <div class="chart-empty" id="chart-empty" data-text="noData" hidden></div>
       </div>
     </section>
 
     <section class="panel ranking" aria-labelledby="ranking-title">
       <header class="panel-header">
-        <div><h2 id="ranking-title">Топ сервисов</h2><p id="ranking-note">За выбранный период</p></div>
-        <div class="segmented" id="sort" role="group" aria-label="Сортировка сервисов">
-          <button type="button" data-sort="bytes" aria-pressed="true">По трафику</button>
-          <button type="button" data-sort="active" aria-pressed="false">По времени</button>
+        <div><h2 id="ranking-title" data-text="topHosts"></h2><p data-text="rankingNote"></p></div>
+        <div class="segmented" id="sort" role="group" data-label="rankBy" hidden>
+          <button type="button" data-sort="bytes" data-text="byTraffic" aria-pressed="true"></button>
+          <button type="button" data-sort="active" data-text="byTime" aria-pressed="false"></button>
         </div>
       </header>
       <p class="ranking-empty" id="ranking-empty" hidden></p>
       <div class="table-wrap" id="ranking-table" hidden>
         <table>
-          <thead><tr><th scope="col" id="resource-column">Сервис</th><th scope="col">Трафик</th><th scope="col">Доля</th><th scope="col">Активность</th></tr></thead>
+          <thead><tr><th scope="col" data-text="destination"></th><th scope="col" data-text="traffic"></th><th scope="col" data-text="share"></th><th scope="col" data-text="activity"></th></tr></thead>
           <tbody id="ranking-rows"></tbody>
         </table>
       </div>
     </section>
   </main>
   <dialog id="range-dialog" aria-labelledby="range-title">
-    <form id="range-form">
-      <h2 id="range-title">Свой период</h2>
-      <div class="segmented" id="range-modes" role="group" aria-label="Тип периода">
-        <button type="button" data-range="relative" aria-pressed="true">Последние</button>
-        <button type="button" data-range="absolute" aria-pressed="false">С даты по дату</button>
+    <form id="range-form" novalidate>
+      <h2 id="range-title" data-text="customRange"></h2>
+      <div class="segmented" id="range-modes" role="group" data-label="rangeMode">
+        <button type="button" data-range="relative" data-text="relative" aria-pressed="true"></button>
+        <button type="button" data-range="absolute" data-text="absolute" aria-pressed="false"></button>
       </div>
       <div id="relative-range" class="range-inputs">
-        <label>Длительность <input type="number" id="range-amount" min="1" step="1" value="2" inputmode="numeric"></label>
-        <label>Единица
+        <label><span data-text="duration"></span><input type="number" id="range-amount" min="1" step="1" value="2" inputmode="numeric"></label>
+        <label><span data-text="unit"></span>
           <select id="range-unit">
-            <option value="60">Минуты</option>
-            <option value="3600" selected>Часы</option>
-            <option value="86400">Дни</option>
-            <option value="604800">Недели</option>
+            <option value="60" data-text="minutes"></option>
+            <option value="3600" data-text="hours" selected></option>
+            <option value="86400" data-text="days"></option>
+            <option value="604800" data-text="weeks"></option>
           </select>
         </label>
       </div>
       <div id="absolute-range" class="range-inputs" hidden>
-        <label>Начало <input type="datetime-local" id="range-start"></label>
-        <label>Конец <input type="datetime-local" id="range-end"></label>
+        <label><span data-text="start"></span><input type="datetime-local" id="range-start"></label>
+        <label><span data-text="end"></span><input type="datetime-local" id="range-end"></label>
       </div>
       <p id="range-timezone" class="muted"></p>
       <p id="range-error" role="alert" hidden></p>
       <div class="range-actions">
-        <button type="button" id="cancel-range">Отмена</button>
-        <button type="submit">Применить</button>
+        <button type="button" id="cancel-range" data-text="cancel"></button>
+        <button type="submit" data-text="apply"></button>
       </div>
     </form>
   </dialog>

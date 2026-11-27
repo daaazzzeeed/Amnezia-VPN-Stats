@@ -1,0 +1,21 @@
+[Unit]
+Description=AmneziaWG traffic monitoring service
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=exec
+StateDirectory=amnezia-vpn-stats
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/amnezia-vpn-stats
+ExecStart=/usr/bin/python3 -B /opt/amnezia-vpn-stats/current/main.py --config /etc/amnezia-vpn-stats/settings.json
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=15s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

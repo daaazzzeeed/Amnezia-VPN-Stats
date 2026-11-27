@@ -1,0 +1,138 @@
+import logging
+import re
+import sqlite3
+import subprocess
+import time
+from dataclasses import dataclass
+from functools import partial
+
+from hosts import MissingFlowCounters, read_flows, traffic_by_host
+from storage import database, delete_old_history, save_host_traffic, save_peers, save_traffic
+
+POLL_ERRORS = (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError)
+
+
+@dataclass
+class Peer:
+    name: str
+    address: str
+    handshake: int
+    received: int
+    sent: int
+
+
+@dataclass
+class Snapshot:
+    timestamp: int
+    values: dict
+
+
+def vpn_output(container, *command):
+    if container:
+        command = ("docker", "exec", container, *command)
+    result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=5)
+    return result.stdout
+
+
+def awg_snapshot(run, args, labels):
+    def read(field):
+        output = run(args.awg_bin, "show", args.interface, field)
+        return dict(line.split("\t", 1) for line in output.splitlines() if line)
+
+    transfers = read("transfer")
+    addresses = read("allowed-ips")
+    handshakes = read("latest-handshakes")
+    peers = {}
+    for key, transfer in transfers.items():
+        received, sent = map(int, transfer.split())
+        address = addresses.get(key, "").replace("(none)", "")
+        first_ip = re.split(r"[,/\s]", address, maxsplit=1)[0]
+        name = labels.get(key) or labels.get(first_ip) or first_ip or f"Клиент {key[:8]}"
+        peers[key] = Peer(name, address, int(handshakes.get(key, 0)), received, sent)
+    return Snapshot(int(time.time()), peers)
+
+
+def valid_interval(previous, current, interval):
+    return previous is not None and 0 < current.timestamp - previous.timestamp <= interval * 2
+
+
+def newer_snapshot(previous, current):
+    if previous is not None and current.timestamp == previous.timestamp:
+        return previous
+    return current
+
+
+def error_details(error):
+    if isinstance(error, subprocess.CalledProcessError) and error.stderr:
+        return f"{error}: {error.stderr.strip()}"
+    return str(error)
+
+
+def save_awg_snapshot(db, previous, current, interval):
+    save_peers(db, current.values, current.timestamp)
+    if not valid_interval(previous, current, interval):
+        return
+    for key, peer in current.values.items():
+        old = previous.values.get(key)
+        if old is None:
+            continue
+        download = peer.sent - old.sent
+        upload = peer.received - old.received
+        if download >= 0 and upload >= 0:
+            save_traffic(db, key, previous.timestamp, current.timestamp, download, upload)
+
+
+def collect_hosts(run, args, peers, previous, state):
+    addresses = {key: peer.address for key, peer in peers.items()}
+    try:
+        flows = read_flows(run, args.conntrack_bin, addresses)
+        current = Snapshot(int(time.time()), flows)
+        if valid_interval(previous, current, args.interval):
+            totals = traffic_by_host(previous.values, flows)
+            if totals:
+                with database(args.db) as db:
+                    save_host_traffic(db, totals, previous.timestamp, current.timestamp)
+    except POLL_ERRORS as error:
+        code = "missingCounters" if isinstance(error, MissingFlowCounters) else "hostError"
+        if state["host_error"] != code:
+            logging.warning("Host collection failed: %s", error_details(error))
+        state["host_error"] = code
+        return None
+
+    state["host_error"] = ""
+    return newer_snapshot(previous, current)
+
+
+def collect(args, labels, state, stop):
+    run = partial(vpn_output, args.container)
+    previous_peers = None
+    previous_hosts = None
+    last_cleanup = 0
+    while not stop.is_set():
+        started = time.monotonic()
+        try:
+            current = awg_snapshot(run, args, labels)
+            cleanup_due = current.timestamp - last_cleanup >= 3600
+            with database(args.db) as db:
+                save_awg_snapshot(db, previous_peers, current, args.interval)
+                if cleanup_due:
+                    delete_old_history(db, current.timestamp - args.retention_days * 86400)
+        except POLL_ERRORS as error:
+            if not state["status"]["message"]:
+                logging.warning("AWG collection failed: %s", error_details(error))
+            state["status"] = {
+                "ok": False,
+                "updated": state["status"]["updated"],
+                "message": "awgError",
+            }
+            previous_peers = None
+            previous_hosts = None
+        else:
+            if cleanup_due:
+                last_cleanup = current.timestamp
+            previous_peers = newer_snapshot(previous_peers, current)
+            state["status"] = {"ok": True, "updated": current.timestamp, "message": ""}
+            if args.hosts and not stop.is_set():
+                previous_hosts = collect_hosts(run, args, current.values, previous_hosts, state)
+
+        stop.wait(max(0, args.interval - (time.monotonic() - started)))
