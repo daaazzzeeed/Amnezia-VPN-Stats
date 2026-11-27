@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>VPN Monitor · Трафик</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="VPN Monitor, обзор">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span><strong>VPN Monitor</strong><small>AmneziaWG 3.1</small></span>
+    </a>
+    <div class="sidebar-main">
+      <div class="sidebar-label"><h2>Клиенты</h2><span id="client-count"></span></div>
+      <nav id="client-list" aria-label="Выбрать клиента"><p class="muted">Загрузка…</p></nav>
+    </div>
+    <div class="sidebar-footer">
+      <span class="status-dot"></span>
+      <div><strong id="source">Подключение</strong><small id="updated">Ожидание данных</small></div>
+    </div>
+  </aside>
+
+  <main>
+    <header class="page-header">
+      <div><h1 id="page-title">Обзор трафика</h1><p id="context">Все клиенты</p></div>
+      <div class="segmented" id="periods" role="group" aria-label="Период">
+        <button type="button" data-period="15m" aria-pressed="false">15 мин</button>
+        <button type="button" data-period="1h" aria-pressed="false">1 час</button>
+        <button type="button" data-period="6h" aria-pressed="false">6 ч</button>
+        <button type="button" data-period="12h" aria-pressed="false">12 ч</button>
+        <button type="button" data-period="24h" aria-pressed="true">24 часа</button>
+        <button type="button" data-period="7d" aria-pressed="false">7 дней</button>
+        <button type="button" id="open-range" data-period="custom" aria-pressed="false" aria-haspopup="dialog">Свой период</button>
+      </div>
+    </header>
+
+    <p id="notice" class="notice" role="status" hidden></p>
+
+    <section class="metrics" aria-label="Итоги за период">
+      <div class="metric"><div><span class="metric-icon violet" aria-hidden="true">∿</span>Всего трафика</div><strong id="total">—</strong></div>
+      <div class="metric"><div><span class="metric-icon blue" aria-hidden="true">↓</span>Скачано</div><strong id="download">—</strong></div>
+      <div class="metric"><div><span class="metric-icon green" aria-hidden="true">↑</span>Отправлено</div><strong id="upload">—</strong></div>
+      <div class="metric"><div><span class="metric-icon amber" aria-hidden="true">◷</span><span id="active-label">Активность клиентов</span></div><strong id="active">—</strong></div>
+    </section>
+
+    <section class="panel chart-panel" aria-labelledby="chart-title">
+      <header class="panel-header">
+        <div><h2 id="chart-title">Трафик по времени</h2><p id="chart-meta">Объём трафика по интервалам</p></div>
+        <div class="chart-controls">
+          <div class="segmented" id="chart-mode" role="group" aria-label="Данные на графике" hidden>
+            <button type="button" data-mode="hosts" aria-pressed="true">По хостам</button>
+            <button type="button" data-mode="all" aria-pressed="false">Весь трафик</button>
+          </div>
+          <div class="chart-legend" id="legend" aria-label="Обозначения на графике"></div>
+        </div>
+      </header>
+      <div class="chart-frame" id="chart-frame">
+        <canvas id="traffic-chart" tabindex="0" aria-label="График трафика. Стрелки влево и вправо показывают соседние интервалы."></canvas>
+        <div class="chart-tooltip" id="tooltip" role="status" hidden></div>
+        <div class="chart-empty" id="chart-empty" hidden>Данных за этот период пока нет</div>
+      </div>
+    </section>
+
+    <section class="panel ranking" aria-labelledby="ranking-title">
+      <header class="panel-header">
+        <div><h2 id="ranking-title">Топ сервисов</h2><p id="ranking-note">За выбранный период</p></div>
+        <div class="segmented" id="sort" role="group" aria-label="Сортировка сервисов">
+          <button type="button" data-sort="bytes" aria-pressed="true">По трафику</button>
+          <button type="button" data-sort="active" aria-pressed="false">По времени</button>
+        </div>
+      </header>
+      <p class="ranking-empty" id="ranking-empty" hidden></p>
+      <div class="table-wrap" id="ranking-table" hidden>
+        <table>
+          <thead><tr><th scope="col" id="resource-column">Сервис</th><th scope="col">Трафик</th><th scope="col">Доля</th><th scope="col">Активность</th></tr></thead>
+          <tbody id="ranking-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <dialog id="range-dialog" aria-labelledby="range-title">
+    <form id="range-form">
+      <h2 id="range-title">Свой период</h2>
+      <div class="segmented" id="range-modes" role="group" aria-label="Тип периода">
+        <button type="button" data-range="relative" aria-pressed="true">Последние</button>
+        <button type="button" data-range="absolute" aria-pressed="false">С даты по дату</button>
+      </div>
+      <div id="relative-range" class="range-inputs">
+        <label>Длительность <input type="number" id="range-amount" min="1" step="1" value="2" inputmode="numeric"></label>
+        <label>Единица
+          <select id="range-unit">
+            <option value="60">Минуты</option>
+            <option value="3600" selected>Часы</option>
+            <option value="86400">Дни</option>
+            <option value="604800">Недели</option>
+          </select>
+        </label>
+      </div>
+      <div id="absolute-range" class="range-inputs" hidden>
+        <label>Начало <input type="datetime-local" id="range-start"></label>
+        <label>Конец <input type="datetime-local" id="range-end"></label>
+      </div>
+      <p id="range-timezone" class="muted"></p>
+      <p id="range-error" role="alert" hidden></p>
+      <div class="range-actions">
+        <button type="button" id="cancel-range">Отмена</button>
+        <button type="submit">Применить</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
