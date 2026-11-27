@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from collector import collect
 from destinations import resolve_destinations
-from reports import time_range, traffic_report
+from reports import ranking_options, time_range, traffic_report
 from storage import initialize
 
 STATIC = Path(__file__).resolve().with_name("dashboard")
@@ -47,7 +47,12 @@ def handler_for(args, state, observed_names):
                 self.send_error(400, "Invalid time range")
                 return
             try:
-                report = traffic_report(args.db, start, end, step, params.get("client", ""))
+                options = ranking_options(params)
+            except ValueError:
+                self.send_error(400, "Invalid destination ranking")
+                return
+            try:
+                report = traffic_report(args.db, start, end, step, params.get("client", ""), options)
             except sqlite3.Error as error:
                 logging.warning("History unavailable: %s", error)
                 self.send_error(503, "History unavailable")

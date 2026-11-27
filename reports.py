@@ -1,10 +1,44 @@
 from destinations import service_name
+from network_names import network_name
 from storage import database
 
 PERIODS = {"15m": 900, "1h": 3600, "6h": 21600, "12h": 43200, "24h": 86400, "7d": 604800}
 CHART_STEPS = (60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 28800, 86400, 604800)
 MAX_BUCKETS = 72
 MAX_TIMESTAMP = 253402300740
+PAGE_SIZE = 20
+RANK_FIELDS = {"bytes", "download", "upload", "active"}
+DISPLAY_NAMES_RU = {
+    "Google infrastructure": "Инфраструктура Google",
+    "Meta infrastructure": "Инфраструктура Meta",
+    "Blizzard network": "Инфраструктура Blizzard",
+}
+
+
+def ranking_options(params):
+    search = params.get("search", "").strip()
+    sort = params.get("sort", "bytes")
+    page = int(params.get("page", "1"))
+    if len(search) > 253 or sort not in RANK_FIELDS or page < 1:
+        raise ValueError("Invalid destination ranking")
+    return search, sort, page
+
+
+def search_terms(search):
+    terms = [search.casefold()]
+    if not search.isascii():
+        try:
+            ascii_domain = search.encode("idna").decode("ascii").lower()
+            if ascii_domain != terms[0]:
+                terms.append(ascii_domain)
+        except UnicodeError:
+            pass
+    return terms
+
+
+def matches_destination(name, hostname, host, *terms):
+    values = (name, hostname, host, DISPLAY_NAMES_RU.get(name, ""))
+    return any(term in value.casefold() for term in terms for value in values)
 
 
 def time_range(params, now):
@@ -48,62 +82,100 @@ def destination_query(where):
                      WHEN cache.hostname != '' THEN 'ptr'
                      ELSE 'ip' END AS source
             FROM samples LEFT JOIN destination_names AS cache ON cache.host = samples.host
-        ), destinations AS (
-            SELECT *, service_for(hostname) AS service,
-                COALESCE(NULLIF(service_for(hostname), ''), NULLIF(hostname, ''), host) AS name,
-                download + upload + legacy AS bytes
+        ), classified AS (
+            SELECT *,
+                CASE WHEN source IN ('ip', 'ptr') AND service_for(hostname) = ''
+                     THEN network_for(host) ELSE '' END AS network
             FROM named
+        ), destinations AS (
+            SELECT peer, minute, host, download, upload, legacy, active, flows,
+                CASE WHEN source = 'protocol' THEN '' ELSE hostname END AS hostname,
+                CASE WHEN network != '' THEN 'network' ELSE source END AS source,
+                COALESCE(NULLIF(service_for(hostname), ''), network) AS service,
+                COALESCE(NULLIF(service_for(hostname), ''), NULLIF(network, ''), NULLIF(hostname, ''), host) AS name,
+                download + upload + legacy AS bytes
+            FROM classified
         )
     """
 
 
-def rank_destinations(db, query, params):
-    rows = db.execute(query + """
-        , totals AS (
-            SELECT name, SUM(download) AS download, SUM(upload) AS upload,
-                SUM(legacy) AS legacy, SUM(bytes) AS bytes, SUM(active) AS active,
-                MAX(hostname) AS hostname, SUM(flows) AS flows,
-                GROUP_CONCAT(DISTINCT source) AS sources
-            FROM (
-                SELECT name, SUM(download) AS download, SUM(upload) AS upload,
-                    SUM(legacy) AS legacy, SUM(bytes) AS bytes, MIN(60, SUM(active)) AS active,
-                    MAX(hostname) AS hostname, SUM(flows) AS flows,
-                    GROUP_CONCAT(DISTINCT source) AS source
-                FROM destinations GROUP BY peer, minute, name
+def destination_page(db, query, params, options, destination_count):
+    search, sort, requested_page = options
+    grouping = ""
+    page_params = params
+    entries = destination_count
+    if search:
+        terms = search_terms(search)
+        placeholders = ", ".join("?" for _ in terms)
+        db.create_function("matches_destination", 3 + len(terms), matches_destination, deterministic=True)
+        query += f"""
+            , matching AS (
+                SELECT DISTINCT name FROM destinations
+                WHERE matches_destination(name, hostname, host, {placeholders})
             )
-            GROUP BY name
-        ), ranked AS (
-            SELECT *,
-                ROW_NUMBER() OVER (ORDER BY bytes DESC, name) AS by_total,
-                ROW_NUMBER() OVER (ORDER BY download DESC, name) AS by_download,
-                ROW_NUMBER() OVER (ORDER BY upload DESC, name) AS by_upload,
-                ROW_NUMBER() OVER (ORDER BY active DESC, name) AS by_activity
-            FROM totals
+        """
+        page_params += tuple(terms)
+        entries = db.execute(query + "SELECT COUNT(*) FROM matching", page_params).fetchone()[0]
+        grouping = "WHERE name IN (SELECT name FROM matching)"
+
+    pages = (entries + PAGE_SIZE - 1) // PAGE_SIZE
+    page = min(requested_page, max(1, pages))
+    rows = db.execute(query + f"""
+        SELECT name, SUM(download) AS download, SUM(upload) AS upload,
+            SUM(legacy) AS legacy, SUM(bytes) AS bytes, SUM(active) AS active,
+            MAX(hostname) AS hostname, SUM(flows) AS flows,
+            GROUP_CONCAT(DISTINCT source) AS sources
+        FROM (
+            SELECT name, SUM(download) AS download, SUM(upload) AS upload,
+                SUM(legacy) AS legacy, SUM(bytes) AS bytes, MIN(60, SUM(active)) AS active,
+                MAX(hostname) AS hostname, SUM(flows) AS flows,
+                GROUP_CONCAT(DISTINCT source) AS source
+            FROM destinations {grouping} GROUP BY peer, minute, name
         )
-        SELECT * FROM ranked
-        WHERE by_total <= 10 OR by_download <= 10 OR by_upload <= 10 OR by_activity <= 10
-        ORDER BY by_total
-    """, params)
+        GROUP BY name ORDER BY {sort} DESC, bytes DESC, name LIMIT ? OFFSET ?
+    """, (*page_params, PAGE_SIZE, (page - 1) * PAGE_SIZE))
     rankings = []
     for row in rows:
         item = dict(row)
         item["sources"] = sorted(set(item["sources"].split(",")))
         rankings.append(item)
-    return rankings
+    return rankings, {
+        "search": search, "sort": sort, "page": page, "pages": pages,
+        "entries": entries, "size": PAGE_SIZE,
+    }
 
 
-def host_report(db, where, filters, start, step, series):
-    db.create_function("service_for", 1, service_name, deterministic=True)
-    query = destination_query(where)
-    params = filters + filters
-    rankings = rank_destinations(db, query, params)
-    chart_groups = {
+def chart_destinations(db, query, params):
+    rankings = list(db.execute(query + """
+        , totals AS (
+            SELECT name, SUM(download) AS download, SUM(upload) AS upload, SUM(bytes) AS bytes
+            FROM destinations GROUP BY name
+        ), ranked AS (
+            SELECT *,
+                ROW_NUMBER() OVER (ORDER BY bytes DESC, name) AS by_total,
+                ROW_NUMBER() OVER (ORDER BY download DESC, name) AS by_download,
+                ROW_NUMBER() OVER (ORDER BY upload DESC, name) AS by_upload
+            FROM totals
+        )
+        SELECT * FROM ranked
+        WHERE by_total <= 4 OR by_download <= 4 OR by_upload <= 4
+        ORDER BY by_total
+    """, params))
+    return {
         "both": [row["name"] for row in rankings if row["by_total"] <= 4],
         "download": [row["name"] for row in sorted(rankings, key=lambda row: row["by_download"])
                      if row["by_download"] <= 4 and row["download"]],
         "upload": [row["name"] for row in sorted(rankings, key=lambda row: row["by_upload"])
                    if row["by_upload"] <= 4 and row["upload"]],
     }
+
+
+def host_report(db, where, filters, start, step, series, options):
+    db.create_function("service_for", 1, service_name, deterministic=True)
+    db.create_function("network_for", 1, network_name, deterministic=True)
+    query = destination_query(where)
+    params = filters + filters
+    chart_groups = chart_destinations(db, query, params)
     chart_names = list(dict.fromkeys(name for groups in chart_groups.values() for name in groups))
     if chart_names:
         placeholders = ", ".join("?" for _ in chart_names)
@@ -120,7 +192,7 @@ def host_report(db, where, filters, start, step, series):
         SELECT COUNT(DISTINCT host) AS addresses, COUNT(DISTINCT name) AS destinations,
             COALESCE(SUM(download), 0) AS download, COALESCE(SUM(upload), 0) AS upload,
             COALESCE(SUM(legacy), 0) AS legacy, COALESCE(SUM(flows), 0) AS flows,
-            COALESCE(SUM(CASE WHEN service NOT IN ('', 'Google infrastructure', 'Meta infrastructure')
+            COALESCE(SUM(CASE WHEN service NOT IN ('', 'Google infrastructure', 'Meta infrastructure', 'Blizzard network')
                 THEN bytes ELSE 0 END), 0) AS identified
         FROM destinations
     """, params).fetchone()
@@ -128,10 +200,11 @@ def host_report(db, where, filters, start, step, series):
         SELECT source, SUM(bytes) FROM destinations GROUP BY source
     """, params))
 
-    return chart_groups, rankings, dict(totals, sources=sources)
+    rankings, pagination = destination_page(db, query, params, options, totals["destinations"])
+    return chart_groups, rankings, pagination, dict(totals, sources=sources)
 
 
-def traffic_report(path, start, end, step, client):
+def traffic_report(path, start, end, step, client, options=("", "bytes", 1)):
     where = "minute >= ? AND minute < ?"
     filters = (start, end)
     if client:
@@ -169,7 +242,7 @@ def traffic_report(path, start, end, step, client):
             f"SELECT COUNT(DISTINCT peer) FROM minutes WHERE {where} AND active > 0", filters
         ).fetchone()[0]
 
-        chart_groups, services, host_stats = host_report(db, where, filters, start, step, series)
+        chart_groups, services, pagination, host_stats = host_report(db, where, filters, start, step, series, options)
 
     return {
         "clients": clients,
@@ -181,6 +254,7 @@ def traffic_report(path, start, end, step, client):
         "chart_hosts": chart_groups["both"],
         "chart_groups": chart_groups,
         "services": services,
+        "ranking": pagination,
         "host_bytes": host_stats["download"] + host_stats["upload"] + host_stats["legacy"],
         "stats": {
             "host": host_stats,

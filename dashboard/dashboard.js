@@ -6,14 +6,16 @@ import { rangePicker } from "./range.js";
 
 const state = {
   period: "24h", custom: null, client: "", sort: "bytes", mode: "hosts",
-  direction: "both", report: null, failed: false,
+  direction: "both", search: "", page: 1, report: null, failed: false,
 };
 const chart = new TrafficChart();
 const language = byId("language");
 const clientList = byId("client-list");
 const periods = byId("periods");
+const destinationSearch = byId("destination-search");
 let clientSignature = "";
 let pendingRequest;
+let searchTimeout;
 
 function clientButton({ id, name, address }) {
   const button = document.createElement("button");
@@ -97,20 +99,29 @@ function rankingRow(service, chartHosts, hostBytes) {
 }
 
 function renderRanking(report) {
-  const { services, chart_groups, host_bytes, hosts_enabled } = report;
-  const hasHosts = services.length > 0;
+  const { services, ranking, chart_groups, host_bytes, hosts_enabled } = report;
+  const hasHosts = report.stats.host.destinations > 0;
+  const hasResults = services.length > 0;
   byId("sort").hidden = !hasHosts;
-  byId("ranking-table").hidden = !hasHosts;
-  byId("ranking-empty").hidden = hasHosts;
-  byId("ranking-empty").textContent = text(hosts_enabled ? "noHosts" : "enableHosts");
+  byId("ranking-search").hidden = !hasHosts && !state.search;
+  byId("ranking-table").hidden = !hasResults;
+  byId("ranking-empty").hidden = hasResults;
+  const empty = ranking.search ? "noDestinationsFound" : hosts_enabled ? "noHosts" : "enableHosts";
+  byId("ranking-empty").textContent = text(empty);
   byId("ranking-legacy").hidden = !report.stats.host.legacy;
   setButtons(byId("sort"), "sort", state.sort);
 
-  const ranked = [...services].sort((left, right) => right[state.sort] - left[state.sort]
-    || right.bytes - left.bytes || left.name.localeCompare(right.name, language.value));
   const groups = chart_groups[state.direction];
-  const rows = ranked.slice(0, 10).map((service) => rankingRow(service, groups, host_bytes));
+  const rows = services.map((service) => rankingRow(service, groups, host_bytes));
   byId("ranking-rows").replaceChildren(...rows);
+  byId("ranking-pages").hidden = !hasResults;
+  byId("ranking-prev").disabled = ranking.page <= 1;
+  byId("ranking-next").disabled = ranking.page >= ranking.pages;
+  const offset = (ranking.page - 1) * ranking.size;
+  const range = formatNumber(offset + 1) + "–" + formatNumber(offset + services.length);
+  const count = range + " " + text("ofResults") + " " + formatNumber(ranking.entries);
+  const summary = byId("ranking-count");
+  if (summary.textContent !== count) summary.textContent = count;
 }
 
 function renderNotice() {
@@ -166,18 +177,21 @@ function render(report) {
 }
 
 async function refresh() {
+  clearTimeout(searchTimeout);
   pendingRequest?.abort();
   const request = new AbortController();
   pendingRequest = request;
   const timeout = setTimeout(() => request.abort(), 8000);
   const filter = state.period === "custom" ? state.custom : { period: state.period };
-  const query = new URLSearchParams({ ...filter, client: state.client });
+  const search = state.search;
+  const query = new URLSearchParams({ ...filter, client: state.client, search, sort: state.sort, page: state.page });
   try {
     const response = await fetch(`/api/traffic?${query}`, { signal: request.signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const report = await response.json();
-    if (pendingRequest !== request) return;
+    if (pendingRequest !== request || state.search !== search) return;
     state.report = report;
+    state.page = report.ranking.page;
     state.failed = false;
     render(report);
   } catch (error) {
@@ -194,6 +208,7 @@ async function refresh() {
 
 function selectPeriod(period) {
   state.period = period;
+  state.page = 1;
   setButtons(periods, "period", period);
   chart.clearTooltip();
   refresh();
@@ -208,6 +223,7 @@ clientList.addEventListener("click", (event) => {
   const button = event.target.closest("[data-client]");
   if (!button) return;
   state.client = button.dataset.client;
+  state.page = 1;
   setButtons(clientList, "client", state.client);
   chart.clearTooltip();
   refresh();
@@ -237,7 +253,25 @@ byId("sort").addEventListener("click", (event) => {
   const button = event.target.closest("[data-sort]");
   if (!button || !state.report) return;
   state.sort = button.dataset.sort;
-  renderRanking(state.report);
+  state.page = 1;
+  setButtons(byId("sort"), "sort", state.sort);
+  refresh();
+});
+destinationSearch.addEventListener("input", () => {
+  state.search = destinationSearch.value.trim();
+  state.page = 1;
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(refresh, 250);
+});
+byId("ranking-prev").addEventListener("click", () => {
+  if (state.page <= 1) return;
+  state.page -= 1;
+  refresh();
+});
+byId("ranking-next").addEventListener("click", () => {
+  if (state.page >= state.report.ranking.pages) return;
+  state.page += 1;
+  refresh();
 });
 language.addEventListener("change", () => {
   setLanguage(language.value);

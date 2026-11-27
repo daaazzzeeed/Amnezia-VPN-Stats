@@ -88,7 +88,7 @@ def read_flows(run, executable, addresses):
     return flows
 
 
-def traffic_by_host(previous, current, names, now):
+def traffic_by_host(previous, current, names, now, first_seen=None, interval=15):
     totals = defaultdict(lambda: [0, 0, 0])
     for key, (download, upload) in current.items():
         old_download, old_upload = previous.get(key, (0, 0))
@@ -98,7 +98,8 @@ def traffic_by_host(previous, current, names, now):
             continue
         peer, flow, connection_id = key
         new_flow = key not in previous
-        hostname, source = names.for_flow(flow, now, connection_id, new_flow) if names is not None else ("", "")
+        started = first_seen.get(key, now) if first_seen is not None else now
+        hostname, source = names.for_flow(flow, now, connection_id, started, interval) if names is not None else ("", "")
         total = totals[peer, flow[3], hostname, source]
         total[0] += download
         total[1] += upload

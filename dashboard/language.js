@@ -39,8 +39,14 @@ const messages = {
   legend: ["Обозначения на графике", "Chart legend"],
   chartKeyboard: ["График трафика. Стрелки влево и вправо показывают соседние интервалы.", "Traffic chart. Use the left and right arrow keys to explore intervals."],
   noData: ["Данных за этот период пока нет", "No data for this time range"],
-  topHosts: ["Топ сервисов и хостов", "Top services and hosts"],
+  topHosts: ["Сервисы и сайты", "Services and sites"],
   rankingNote: ["Доля от трафика в снимках conntrack", "Share of traffic seen in conntrack snapshots"],
+  destinationSearch: ["Поиск по сервису, домену или IP", "Find a service, domain, or IP"],
+  rankingPages: ["Страницы результатов", "Result pages"],
+  previousPage: ["Назад", "Previous"],
+  nextPage: ["Далее", "Next"],
+  ofResults: ["из", "of"],
+  noDestinationsFound: ["По этому запросу ничего не найдено.", "No destinations match this search."],
   rankBy: ["Сортировка хостов", "Rank destinations"],
   byTraffic: ["По объёму", "By volume"],
   byTime: ["По времени", "By active time"],
@@ -197,11 +203,18 @@ function formatQuantity(value, unitOptions) {
 export function destinationName(name) {
   if (name === "Google infrastructure") return text("googleInfrastructure");
   if (name === "Meta infrastructure") return text("metaInfrastructure");
+  if (name === "Blizzard network") return language === "en" ? name : "Инфраструктура Blizzard";
   return name;
 }
 
 export function evidenceName(source) {
   const labels = { tls: "tlsEvidence", quic: "quicEvidence", dns: "dnsEvidence", ptr: "ptrEvidence", ip: "ipEvidence" };
+  const extra = {
+    protocol: ["Сигнатура протокола", "Protocol signature"],
+    http: ["HTTP Host", "HTTP Host"],
+    network: ["Диапазон сервиса", "Service network"],
+  };
+  if (extra[source]) return extra[source][language === "en" ? 1 : 0];
   return text(labels[source]);
 }
 

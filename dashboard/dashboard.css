@@ -144,6 +144,12 @@ td:first-child { font-weight: 550; }
 .upload-cell { color: #90e2cb; }
 #ranking-legacy { padding-top: 11px; border-top: 1px solid var(--border); }
 #sort { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 3px; }
+.ranking-search, .ranking-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 19px; font-size: .875rem; color: var(--muted); }
+.ranking-search { padding-top: 1px; }
+.ranking-search input { width: min(100%, 310px); padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: #101621; color: var(--text); font: inherit; }
+.ranking-search input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ranking-pages { justify-content: space-between; border-top: 1px solid var(--border); }
+.ranking-pages button:disabled { opacity: .48; cursor: default; }
 .share { display: flex; gap: 9px; align-items: center; }
 .share-track { display: inline-block; background: #232d40; border-radius: 4px; width: clamp(25px, 7vw, 92px); height: 5px; overflow: hidden; }
 .share-track i { display: block; height: 100%; border-radius: 4px; background: var(--series); }

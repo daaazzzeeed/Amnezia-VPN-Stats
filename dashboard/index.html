@@ -92,6 +92,10 @@
           <button type="button" data-sort="active" data-text="byTime" aria-pressed="false"></button>
         </div>
       </header>
+      <div class="ranking-search" id="ranking-search" hidden>
+        <label for="destination-search" data-text="destinationSearch"></label>
+        <input type="search" id="destination-search" maxlength="253" spellcheck="false" autocomplete="off">
+      </div>
       <p class="ranking-empty" id="ranking-empty" hidden></p>
       <div class="table-wrap" id="ranking-table" hidden>
         <table>
@@ -99,6 +103,13 @@
           <tbody id="ranking-rows"></tbody>
         </table>
       </div>
+      <nav class="ranking-pages" id="ranking-pages" data-label="rankingPages" hidden>
+        <p id="ranking-count" role="status"></p>
+        <div class="segmented">
+          <button type="button" id="ranking-prev" data-text="previousPage" disabled></button>
+          <button type="button" id="ranking-next" data-text="nextPage" disabled></button>
+        </div>
+      </nav>
       <p id="ranking-legacy" class="panel-note" data-text="legacyTable" hidden></p>
     </section>
 

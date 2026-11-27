@@ -11,14 +11,19 @@ from collections import OrderedDict
 import dpkt
 
 from collector import container_namespace
+from clear_names import HTTP_METHODS, http_host, maybe_whatsapp, whatsapp_handshake
 from destinations import domain_matches, service_name
-from wire_names import MAX_HELLO, client_hello_name, normalize_hostname, quic_crypto, quic_initial, tls_server_name
+from dns_names import dns_addresses, parse_dns
+from wire_names import MAX_HELLO, client_hello_name, quic_crypto, quic_initial, tls_server_name
 
+TCP_PORTS = (80, 443, 5222, 5223, 5228, 5229, 5230, 8443)
+TCP_DESTINATIONS = "(" + " or ".join(f"tcp dst port {port}" for port in TCP_PORTS) + ")"
 CAPTURE_FILTER = (
     "(udp or tcp) and port 53"
-    " or (ip and tcp dst port 443 and (tcp[13] & 2 != 0 or "
+    f" or (ip and {TCP_DESTINATIONS}"
+    " and (tcp[13] & 2 != 0 or "
     "ip[2:2] - ((ip[0] & 15) << 2) - ((tcp[12] & 240) >> 2) > 0))"
-    " or (ip6 and tcp dst port 443)"
+    f" or (ip6 and {TCP_DESTINATIONS})"
     " or (ip and udp dst port 443 and udp[8] & 192 = 192)"
     " or (ip6 and udp dst port 443 and ip6[48] & 192 = 192)"
 )
@@ -39,9 +44,9 @@ class ObservedNames:
     def __init__(self):
         self.lock = threading.Lock()
         self.flows = OrderedDict()
-        self.dns_flows = OrderedDict()
+        self.bound_flows = OrderedDict()
         self.addresses = OrderedDict()
-        self.totals = {"dns": 0, "tls": 0, "quic": 0, "hidden": 0}
+        self.totals = {"dns": 0, "tls": 0, "quic": 0, "http": 0, "protocol": 0, "hidden": 0}
         self.status = {"state": "waiting", "packets": 0, "last_packet": 0}
 
     def capture_status(self, **status):
@@ -59,7 +64,7 @@ class ObservedNames:
     def clear_namespace(self):
         with self.lock:
             self.flows.clear()
-            self.dns_flows.clear()
+            self.bound_flows.clear()
             self.addresses.clear()
 
     def save_flow(self, key, hostname, source, now):
@@ -70,7 +75,7 @@ class ObservedNames:
                 self.totals["hidden"] += 1
                 return
             self.totals[source] += 1
-            remember(self.flows, key, (hostname, source, now + FLOW_NAME_TTL), 8192)
+            remember(self.flows, key, (hostname, source, now), 8192)
 
     def save_dns(self, client, responses, now):
         if not responses:
@@ -81,38 +86,33 @@ class ObservedNames:
                 key = (client, address)
                 names = self.addresses.get(key, OrderedDict())
                 expiry = now + min(ttl, 7200)
-                remember(names, hostname, expiry, 8)
+                remember(names, hostname, (now, expiry), 8)
                 remember(self.addresses, key, names, 8192)
 
-    def for_flow(self, key, now, connection_id, new_flow):
+    def for_flow(self, key, now, connection_id, first_seen, interval):
         with self.lock:
-            entry = self.flows.get(key)
-            if entry is not None:
-                name, source, expires = entry
-                if expires > now:
-                    remember(self.flows, key, (name, source, now + FLOW_NAME_TTL), 8192)
-                    return name, source
-                self.flows.pop(key, None)
-
-            dns_key = (key, connection_id)
-            dns_entry = self.dns_flows.get(dns_key)
-            if not new_flow:
-                if dns_entry is not None and dns_entry[1] > now:
-                    name, _ = dns_entry
-                    remember(self.dns_flows, dns_key, (name, now + FLOW_NAME_TTL), 8192)
-                    return name, "dns"
-                return "", ""
-
-            self.dns_flows.pop(dns_key, None)
-            _, client, _, destination, _ = key
-            names = self.addresses.get((client, destination), {})
-            live_names = [name for name, expires in names.items() if expires > now]
-            groups = {service_name(name) or name for name in live_names}
-            if len(groups) == 1:
-                name = live_names[-1]
-                remember(self.dns_flows, dns_key, (name, now + FLOW_NAME_TTL), 8192)
-                return name, "dns"
-        return "", ""
+            bound_key = (key, connection_id, first_seen)
+            bound = self.bound_flows.get(bound_key, ("", ""))
+            handshake = self.flows.get(key)
+            if handshake and first_seen - interval <= handshake[2] and now - handshake[2] <= FLOW_NAME_TTL:
+                bound = handshake[:2]
+            if now - first_seen <= 2 * interval:
+                _, client, _, destination, _ = key
+                names = self.addresses.get((client, destination), {})
+                candidates = [
+                    name for name, (seen, expires) in names.items()
+                    if seen <= first_seen + interval and expires >= first_seen - interval
+                ]
+                groups = {service_name(name) or name for name in candidates}
+                if bound[1] in ("", "dns"):
+                    if len(groups) == 1:
+                        bound = (candidates[-1], "dns")
+                    elif len(groups) > 1:
+                        bound = ("", "")
+                        self.bound_flows.pop(bound_key, None)
+            if bound[1]:
+                remember(self.bound_flows, bound_key, bound, 8192)
+            return bound
 
 
 class Fragments:
@@ -141,29 +141,6 @@ class Fragments:
             self.ready.extend(fragment[len(self.ready) - start:])
 
 
-def dns_addresses(message, query):
-    reachable = {query: 7200}
-    aliases = [
-        (normalize_hostname(record.name), normalize_hostname(record.cname), record.ttl)
-        for record in message.an if record.type == dpkt.dns.DNS_CNAME
-    ]
-    for _ in range(min(8, len(aliases))):
-        for owner, target, ttl in aliases:
-            if owner in reachable and target:
-                reachable[target] = min(reachable[owner], reachable.get(target, 7200), ttl)
-
-    results = []
-    for record in message.an:
-        owner = normalize_hostname(record.name)
-        address_size = {dpkt.dns.DNS_A: 4, dpkt.dns.DNS_AAAA: 16}.get(record.type)
-        if address_size is None or len(record.rdata) != address_size or owner not in reachable:
-            continue
-        ttl = min(reachable[owner], record.ttl)
-        if ttl > 0:
-            results.append((str(ipaddress.ip_address(record.rdata)), query, ttl))
-    return results
-
-
 class PacketObserver:
     def __init__(self, names):
         self.names = names
@@ -181,21 +158,18 @@ class PacketObserver:
             if length > len(payload) - 2:
                 return
             payload = payload[2:2 + length]
-        message = dpkt.dns.DNS(payload)
-        if len(message.qd) != 1:
+        message = parse_dns(payload)
+        if message is None:
             return
-        query = normalize_hostname(message.qd[0].name)
-        if not query:
-            return
-        if not message.qr and segment.dport == 53:
-            key = (protocol, source, segment.sport, destination, message.id, query)
+        if not message.is_response and segment.dport == 53:
+            key = (protocol, source, segment.sport, destination, message.id, message.question)
             remember(self.queries, key, now + 15, 2048)
-        elif message.qr and segment.sport == 53 and not message.rcode:
-            key = (protocol, destination, segment.dport, source, message.id, query)
+        elif message.is_response and segment.sport == 53:
+            key = (protocol, destination, segment.dport, source, message.id, message.question)
             if self.queries.pop(key, 0) >= now:
-                self.names.save_dns(destination, dns_addresses(message, query), now)
+                self.names.save_dns(destination, dns_addresses(message), now)
 
-    def tls(self, key, segment, now):
+    def tcp_name(self, key, segment, now):
         sequence = segment.seq
         if segment.flags & dpkt.tcp.TH_SYN:
             self.names.clear_flow(key)
@@ -206,16 +180,29 @@ class PacketObserver:
 
         entry = self.tcp.get(key)
         if entry is None or now - entry[1].created > 15:
-            if not segment.data.startswith(b"\x16\x03"):
+            if not (segment.data.startswith((b"\x16\x03", *HTTP_METHODS))
+                    or maybe_whatsapp(segment.data)):
                 return
             entry = (sequence, Fragments(now))
             remember(self.tcp, key, entry, 192)
         base, fragments = entry
         fragments.add((sequence - base) & 0xFFFFFFFF, segment.data)
-        hostname = tls_server_name(fragments.ready)
+        data = fragments.ready
+        source = "tls"
+        whatsapp = whatsapp_handshake(data)
+        if whatsapp:
+            hostname, source = "whatsapp.net", "protocol"
+        elif whatsapp is None or len(data) < 2:
+            return
+        elif data.startswith(b"\x16\x03"):
+            hostname = tls_server_name(data)
+        elif segment.dport == 80:
+            hostname, source = http_host(data), "http"
+        else:
+            hostname = ""
         if hostname is not None or len(fragments.ready) >= HANDSHAKE_BUFFER:
             self.tcp.pop(key, None)
-            self.names.save_flow(key, hostname, "tls", now)
+            self.names.save_flow(key, hostname, source, now)
 
     def quic_handshake(self, key, payload, now):
         initial = quic_initial(payload)
@@ -263,10 +250,12 @@ class PacketObserver:
         destination = str(ipaddress.ip_address(ip.dst))
         if segment.sport == 53 or segment.dport == 53:
             self.dns(protocol, source, destination, segment, now)
-        elif segment.dport == 443:
+        elif (protocol == "tcp" and segment.dport in TCP_PORTS) or (
+            protocol == "udp" and segment.dport == 443
+        ):
             key = (protocol, source, segment.sport, destination, segment.dport)
             if protocol == "tcp":
-                self.tls(key, segment, now)
+                self.tcp_name(key, segment, now)
             else:
                 self.quic_handshake(key, segment.data, now)
 

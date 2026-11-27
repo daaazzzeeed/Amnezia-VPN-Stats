@@ -27,6 +27,7 @@ class Peer:
 class Snapshot:
     timestamp: int
     values: dict
+    first_seen: dict | None = None
 
 
 def vpn_output(container, *command):
@@ -130,10 +131,14 @@ def collect_hosts(run, container_network, args, peers, previous, state, observed
         flows = read_flows(run, args.conntrack_bin, addresses)
         current = Snapshot(int(time.time()), flows)
         if valid_interval(previous, current, args.interval):
-            totals = traffic_by_host(previous.values, flows, observed_names, current.timestamp)
+            current.first_seen = {key: previous.first_seen.get(key, current.timestamp) for key in flows}
+            totals = traffic_by_host(previous.values, flows, observed_names, current.timestamp,
+                                     current.first_seen, args.interval)
             if totals:
                 with database(args.db) as db:
                     save_host_traffic(db, totals, previous.timestamp, current.timestamp)
+        else:
+            current.first_seen = dict.fromkeys(flows, current.timestamp)
     except POLL_ERRORS as error:
         code = "missingCounters" if isinstance(error, MissingFlowCounters) else "hostError"
         if state["host_error"] != code:

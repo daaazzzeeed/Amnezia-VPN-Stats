@@ -1,6 +1,6 @@
 import { byId, evidenceName, formatBytes, formatClock, formatDuration, formatNumber, formatRate, text } from "./language.js";
 
-const sources = ["tls", "quic", "dns", "ptr", "ip"];
+const sources = ["tls", "quic", "http", "protocol", "dns", "network", "ptr", "ip"];
 const captureLabels = {
   listening: "captureListening",
   waiting: "captureWaiting",
@@ -64,8 +64,8 @@ export function renderDiagnostics(report, download, upload) {
   const counters = byId("capture-counters");
   counters.hidden = capture.state === "disabled";
   if (!counters.hidden) {
-    const counts = ["dns", "tls", "quic"].map((source) =>
-      evidenceName(source) + " " + formatNumber(capture[source]));
+    const counts = ["dns", "tls", "quic", "http", "protocol"].map((source) =>
+      evidenceName(source) + " " + formatNumber(capture[source] || 0));
     if (capture.hidden) counts.push(text("hiddenSni") + " " + formatNumber(capture.hidden));
     counters.textContent = text("captureEvents") + " · " + counts.join(" · ");
   }
