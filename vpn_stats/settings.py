@@ -1,7 +1,8 @@
 import argparse
 import json
-from datetime import datetime
+from datetime import datetime, time
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
 SETTINGS = {
@@ -22,6 +23,7 @@ SETTINGS = {
     "capture_metadata": (bool, False, "Observe DNS and TLS/QUIC hostnames on AWG"),
     "tcpdump_bin": (str, "tcpdump", "Packet capture command"),
     "insights_outages": (list, [], "Time ranges to exclude from habit estimates (JSON array)"),
+    "insights_wake_references": (dict, {}, "Peer wake-up windows and timezone (JSON object)"),
 }
 
 
@@ -58,6 +60,21 @@ def outage_ranges(values):
     return ranges
 
 
+def wake_references(values):
+    if not isinstance(values, dict):
+        raise ValueError("insights_wake_references must be an object")
+    references = {}
+    for peer, row in values.items():
+        if not isinstance(row, list) or len(row) != 3 or not all(isinstance(value, str) for value in row):
+            raise ValueError("Use [start, end, timezone] for each wake reference")
+        clocks = [time.fromisoformat(value) for value in row[:2]]
+        if any(clock.tzinfo or clock.second or clock.microsecond for clock in clocks) or clocks[0] >= clocks[1]:
+            raise ValueError("Use whole minutes and an increasing wake window")
+        start, end = [clock.hour * 60 + clock.minute for clock in clocks]
+        references[peer] = (start, end, ZoneInfo(row[2]))
+    return references
+
+
 def parse_args():
     config_parser = argparse.ArgumentParser(add_help=False)
     config_parser.add_argument("--config", type=Path, help="JSON settings file")
@@ -66,7 +83,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="AmneziaWG monitoring service", parents=[config_parser])
     for key, (value_type, default, description) in SETTINGS.items():
         flag = "--" + key.replace("_", "-")
-        argument = {"action": "store_true"} if value_type is bool else {"type": json.loads if value_type is list else value_type}
+        argument = {"action": "store_true"} if value_type is bool else {"type": json.loads if value_type in (list, dict) else value_type}
         parser.add_argument(flag, default=default, help=description, **argument)
     parser.add_argument("--set-password", action="store_true", help="set the password and end existing sessions")
     parser.add_argument("--check-config", action="store_true", help="validate settings and print the configured port")
@@ -80,7 +97,8 @@ def parse_args():
     args = parser.parse_args()
     try:
         args.insights_outages = outage_ranges(args.insights_outages)
-    except (ValueError, OverflowError) as error:
+        args.insights_wake_references = wake_references(args.insights_wake_references)
+    except (ValueError, OverflowError, ZoneInfoNotFoundError) as error:
         parser.error(str(error))
     if not 1 <= args.interval <= 60 or args.retention_days < 7:
         parser.error("Polling interval must be 1 to 60 seconds and retention at least 7 days.")

@@ -16,11 +16,11 @@ Lightweight Python service and web dashboard for monitoring AmneziaWG on a Linux
 
 ### Activity patterns
 
-Each client has a single activity strip, daytime peaks, and facts about video, social media, music, and messenger traffic. The service rankings use recognized traffic volume, including background transfers.
+Each client has a single activity strip with daytime peaks highlighted and factual observations about video, social media, music, and messenger traffic. The video and messenger rankings include services with at least 1 MB per client in the selected range.
 
-Sleep estimates show approximate bedtimes, wake-up times, and durations based on VPN traffic. Open a card's night list for the individual dates. Configure known gaps in `insights_outages` in `settings.json`, as an array of `[start, end]` pairs with ISO timestamps and UTC offsets. Those periods are excluded from schedule calculations and the traffic history remains available.
+Sleep estimates show approximate bedtimes, wake-up times, and durations based on VPN traffic. Open a card's night list for the individual dates. Configure known gaps in `insights_outages` in `settings.json`, as an array of `[start, end]` pairs with ISO timestamps and UTC offsets. Known wake-up windows can be supplied in `insights_wake_references`, an object mapping a peer ID to `[start, end, timezone]`, for example `["09:00", "11:00", "Europe/Moscow"]`.
 
-On a password-protected installation with `GEMINI_API_KEY` configured in `/etc/amnezia-vpn-stats/.env`, Gemini automatically reviews up to seven candidate nights per client in the selected range. Set `GEMINI_MODEL` there to select a model. The request contains relative traffic and video levels and candidate interval offsets. The monitor validates choices, caches them in SQLite, and shows accepted sleep estimates and possible background playback. Keep the environment file readable only by root.
+On a password-protected installation with `GEMINI_API_KEY` configured in `/etc/amnezia-vpn-stats/.env`, Gemini automatically reviews up to seven candidate nights and chooses which evidence-based facts to feature for each client. Set `GEMINI_MODEL` there to select a model. Review requests use relative traffic levels, candidate interval offsets and anonymous fact types. The monitor validates choices and caches them in SQLite. Keep the environment file readable only by root.
 
 ## Install on a VPS
 

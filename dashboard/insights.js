@@ -48,10 +48,9 @@ function nightList(nights) {
   return list;
 }
 
-function renderSleep(clients, select, excluded) {
+function renderSleep(clients, select) {
   const container = byId("insights-rest-rows");
   const open = new Set([...container.querySelectorAll("details[open]")].map((item) => item.dataset.client));
-  byId("insights-outage").hidden = !excluded;
   const visible = clients.length > 1 ? clients.filter((client) => client.rest.nights.length) : clients;
   const status = byId("insights-sleep-status");
   const pending = clients.some((client) => client.rest.review === "pending");
@@ -70,6 +69,7 @@ function renderSleep(clients, select, excluded) {
         ["insightsRestEnd", `≈${clock(typical_end)}`],
         ["insightsRestDuration", `≈${formatDuration(typical_duration)}`],
       ]));
+      if (client.wake_reference) card.append(node("p", "muted", text("insightsWakeReference")));
       if (weekend_shift) {
         const key = weekend_shift > 0 ? "insightsWeekendLater" : "insightsWeekendEarlier";
         card.append(node("p", "muted", `${text(key)} ${formatDuration(60 * Math.abs(weekend_shift))}`));
@@ -106,41 +106,47 @@ function renderHighlights(clients, select) {
     }
   }
   const video = clients.reduce((leader, client) => client.night_video_bytes > (leader?.night_video_bytes ?? 0) ? client : leader, null);
-  if (video) {
+  if (video?.night_video_bytes >= 1_000_000) {
     cards.push(highlight("insightsNightVideo", clientLabel(video, select), `${formatBytes(video.night_video_bytes)} · 00:00–06:00`));
   }
   const hourlyVideo = Array.from({ length: 24 }, (_, hour) => clients.reduce((total, client) => total + client.hours[hour].video_bytes, 0));
   const peak = Math.max(...hourlyVideo);
-  if (peak) cards.push(highlight("insightsPeakVideo", hourRange(hourlyVideo.indexOf(peak)), formatBytes(peak)));
+  if (peak >= 1_000_000) cards.push(highlight("insightsPeakVideo", hourRange(hourlyVideo.indexOf(peak)), formatBytes(peak)));
   byId("insights-facts").replaceChildren(...cards);
 }
 
 const contentLabels = { video: "insightsVideoKind", social: "insightsSocialKind", music: "insightsMusicKind" };
 
-function profileFacts(client) {
-  const facts = [];
-  if (client.day_peaks.length) {
-    facts.push(["insightsPeaks", client.day_peaks.map(hourRange).join(" · ")]);
-  }
-  const kinds = Object.keys(contentLabels).sort((a, b) => client[b].bytes - client[a].bytes);
-  const [kind] = kinds;
-  if (client[kind].bytes) {
-    const service = destinationName(client[kind].services[0].name);
-    facts.push(["insightsContent", `${text(contentLabels[kind])} · ${service}`]);
-  }
-  if (client.messaging.bytes) facts.push(["insightsMessenger", destinationName(client.messaging.services[0].name)]);
-  const [playback] = client.playback;
-  if (playback) {
-    const span = `${formatClock(playback.start)}–${formatClock(playback.end)}`;
-    const detail = [destinationName(playback.service), formatClock(playback.end, true), span, formatDuration(playback.end - playback.start)];
-    facts.push(["insightsPlayback", detail.filter(Boolean).join(" · ")]);
-  }
-  if (client.busiest_day) {
-    const { date, bytes } = client.busiest_day;
-    const day = new Intl.DateTimeFormat(document.documentElement.lang, { day: "numeric", month: "short", timeZone: "UTC" });
-    facts.push(["insightsBusiestDay", `${day.format(new Date(date))} · ${formatBytes(bytes)}`]);
-  }
-  return facts;
+const factLabels = {
+  playback: "insightsFactPlayback", all_night: "insightsFactAllNight", night_span: "insightsFactNightSpan",
+  before_sleep: "insightsFactBeforeSleep", near_sleep: "insightsFactNearSleep", late_video: "insightsFactLateVideo",
+  peaks: "insightsFactPeaks", content: "insightsFactContent", messenger: "insightsFactMessenger",
+  record_day: "insightsFactRecordDay", observed_days: "insightsFactObservedDays",
+};
+
+function factText(fact) {
+  const day = new Intl.DateTimeFormat(document.documentElement.lang, { day: "numeric", month: "short", timeZone: "UTC" });
+  const values = {
+    service: fact.service ? destinationName(fact.service) : "", count: fact.count, total: fact.total,
+    category: fact.category ? text(contentLabels[fact.category]) : "", hours: fact.hours?.map(hourRange).join(", "),
+    date: fact.date ? day.format(new Date(fact.date)) : "", bytes: fact.bytes ? formatBytes(fact.bytes) : "",
+    duration: fact.duration ? formatDuration(fact.duration) : "",
+    start: fact.start ? formatClock(fact.start) : "", end: fact.end ? formatClock(fact.end) : "",
+  };
+  return text(factLabels[fact.kind]).replace(/\{(\w+)\}/g, (_match, key) => values[key] ?? "");
+}
+
+function renderClientFacts(clients, select) {
+  byId("insights-client-facts").replaceChildren(...clients.map((client) => {
+    const card = node("article", "rest-card client-facts");
+    const heading = node("h3");
+    heading.append(clientLabel(client, select));
+    const list = node("ul");
+    for (const fact of client.facts) list.append(node("li", "", factText(fact)));
+    if (!client.facts.length) list.append(node("li", "muted", text("insightsNoFacts")));
+    card.append(heading, list);
+    return card;
+  }));
 }
 
 function renderProfiles(clients, select) {
@@ -152,18 +158,15 @@ function renderProfiles(clients, select) {
     strip.setAttribute("aria-hidden", "true");
     client.hours.forEach((hour, index) => {
       const segment = node("span");
-      segment.title = hourRange(index);
+      const peak = client.day_peaks.includes(index);
+      segment.title = peak ? `${text("insightsDayPeak")} ${hourRange(index)}` : hourRange(index);
       segment.style.setProperty("--heat", `${hour.samples ? 100 * Math.sqrt(hour.sustained / hour.samples) : 0}%`);
       if (!hour.samples) segment.classList.add("missing");
+      if (peak) segment.classList.add("day-peak");
       strip.append(segment);
     });
-    const summary = node("dl", "insights-profile-facts");
-    for (const [label, value] of profileFacts(client)) {
-      const fact = node("div");
-      fact.append(node("dt", "muted", text(label)), node("dd", "", value));
-      summary.append(fact);
-    }
-    row.append(heading, strip, summary);
+    row.append(heading, strip);
+    if (client.day_peaks.length) row.append(node("p", "insights-peak-times", client.day_peaks.map(hourRange).join(" · ")));
     return row;
   }));
 }
@@ -197,7 +200,8 @@ export function renderInsights({ report, loading, failed, onSelectClient }) {
   byId("insights-content").hidden = !clients.length;
   if (!clients.length) return;
   const select = clients.length > 1 ? onSelectClient : null;
-  renderSleep(clients, select, report.outages_excluded);
+  renderSleep(clients, select);
+  renderClientFacts(clients, select);
   renderHighlights(clients, select);
   renderProfiles(clients, select);
   byId("insights-timezone").textContent = report.timezone;

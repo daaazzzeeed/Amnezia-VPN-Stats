@@ -1,3 +1,4 @@
+from bisect import bisect_left
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
@@ -62,31 +63,48 @@ def overlaps_outage(start, end, outages):
     return any(start < right and end > left for left, right in outages)
 
 
-def night_candidates(blocks, sustained, zone, outages=(), video_only=frozenset()):
+def wake_matches(timestamp, reference):
+    if reference is None:
+        return True
+    start, end, zone = reference
+    clock = datetime.fromtimestamp(timestamp, zone)
+    return start <= clock.hour * 60 + clock.minute < end
+
+
+def night_candidates(blocks, sustained, zone, outages=(), video_only=frozenset(), wake_reference=None):
     nights = defaultdict(list)
-    for left, right in zip(sustained, sustained[1:]):
+    for left, first in zip(sustained, sustained[1:]):
         start = left + BLOCK_SECONDS
-        duration = right - start
+        duration = first - start
         if not 3 * 3600 <= duration <= 14 * 3600:
             continue
         evening = datetime.fromtimestamp(start, zone)
-        morning = datetime.fromtimestamp(right, zone)
         if evening.hour < 6:
             date = evening.date() - timedelta(days=1)
         elif evening.hour >= 18:
             date = evening.date()
         else:
             continue
-        if morning.date() != date + timedelta(days=1) or not 4 <= morning.hour < 16:
-            continue
-        if overlaps_outage(left, right + BLOCK_SECONDS, outages) or not well_observed(blocks, start, right):
-            continue
-        quiet = median(0 if t in video_only else blocks[t].signal
-                       for t in range(start, right, BLOCK_SECONDS) if t in blocks)
-        active = min(blocks[left].signal, blocks[right].signal)
-        if quiet > active / 3:
-            continue
-        nights[date].append((start, right, quiet / active))
+        rights = [first]
+        if wake_reference is not None:
+            wake_limit = min(start + 14 * 3600, first + 3 * 3600)
+            rights = sustained[bisect_left(sustained, first):bisect_left(sustained, wake_limit + 1)]
+        for right in rights:
+            morning = datetime.fromtimestamp(right, zone)
+            if morning.date() != date + timedelta(days=1) or not 4 <= morning.hour < 16:
+                continue
+            if not wake_matches(right, wake_reference):
+                continue
+            if overlaps_outage(left, right + BLOCK_SECONDS, outages) or not well_observed(blocks, start, right):
+                continue
+            quiet = median(0 if t in video_only else blocks[t].signal
+                           for t in range(start, right, BLOCK_SECONDS) if t in blocks)
+            active = min(blocks[left].signal, blocks[right].signal)
+            if quiet > active / 3:
+                continue
+            nights[date].append((start, right, quiet / active))
+            if wake_reference is not None:
+                break
     return {
         date: sorted(choices, key=lambda gap: (gap[2], gap[0] - gap[1]))[:3]
         for date, choices in sorted(nights.items())
@@ -123,8 +141,7 @@ def rest_summary(nights, zone):
 def video_runs(blocks, zone, outages):
     runs = defaultdict(list)
     for timestamp, block in sorted(blocks.items()):
-        if (block.samples < MIN_BLOCK_SAMPLES or block.video < 1_000_000 or not block.bytes
-                or block.video * 100 < block.bytes * 85
+        if (block.samples < MIN_BLOCK_SAMPLES or block.bytes < 2_000_000
                 or overlaps_outage(timestamp, timestamp + BLOCK_SECONDS, outages)):
             continue
         clock = datetime.fromtimestamp(timestamp, zone)
@@ -134,9 +151,12 @@ def video_runs(blocks, zone, outages):
         segments = runs[date]
         previous_end = segments[-1][1] if segments else None
         gap = blocks.get(previous_end)
+        previous = blocks.get(previous_end - BLOCK_SECONDS) if previous_end is not None else None
+        similar_rate = previous and 0.55 * previous.bytes <= block.bytes <= 1.8 * previous.bytes
         buffer_gap = (gap is not None and previous_end + BLOCK_SECONDS == timestamp
                       and gap.samples >= MIN_BLOCK_SAMPLES and gap.signal < 512_000)
-        if previous_end == timestamp or buffer_gap:
+        both_video = previous and previous.video * 10 >= previous.bytes * 4 and block.video * 10 >= block.bytes * 4
+        if (previous_end == timestamp or buffer_gap) and (similar_rate or both_video):
             segments[-1] = segments[-1][0], timestamp + BLOCK_SECONDS
         else:
             segments.append((timestamp, timestamp + BLOCK_SECONDS))
@@ -144,27 +164,34 @@ def video_runs(blocks, zone, outages):
     for date, segments in runs.items():
         long_runs = []
         for start, end in segments:
-            if end - start >= 90 * 60 and sum(
-                blocks[t].video >= 1_000_000 for t in range(start, end, BLOCK_SECONDS)
-            ) >= 5:
+            samples = [blocks[t] for t in range(start, end, BLOCK_SECONDS)]
+            video = sum(block.video for block in samples)
+            anchors = sum(block.video >= 2_000_000 and block.video * 10 >= block.bytes * 4 for block in samples)
+            if end - start >= 45 * 60 and anchors >= 2 and video >= 10_000_000 and video * 5 >= sum(
+                block.bytes for block in samples
+            ):
+                tail = blocks.get(end)
+                if (tail and tail.samples >= MIN_BLOCK_SAMPLES and tail.bytes <= samples[-1].bytes * 0.6
+                        and not overlaps_outage(end, end + BLOCK_SECONDS, outages)):
+                    end += BLOCK_SECONDS
                 long_runs.append((start, end))
         if long_runs:
             result[date] = sorted(long_runs, key=lambda run: run[0] - run[1])[:2]
     return result
 
 
-def review_windows(blocks, sustained, zone, outages, end):
+def review_windows(blocks, sustained, zone, outages, end, wake_reference=None):
     playback = video_runs(blocks, zone, outages)
     video_only = {timestamp for runs in playback.values() for start, stop in runs
                   for timestamp in range(start, stop, BLOCK_SECONDS)}
-    nights = night_candidates(blocks, sustained, zone, outages)
+    nights = night_candidates(blocks, sustained, zone, outages, wake_reference=wake_reference)
     if video_only:
         other = [timestamp for timestamp in sustained if timestamp not in video_only]
-        for date, adjusted in night_candidates(blocks, other, zone, outages, video_only).items():
+        for date, adjusted in night_candidates(blocks, other, zone, outages, video_only, wake_reference).items():
             options = nights.setdefault(date, [])
             seen = {(start, stop) for start, stop, _ in options}
-            options.extend(choice for choice in adjusted if choice[:2] not in seen)
-            nights[date] = options[:4]
+            nights[date] = [choice for choice in adjusted if choice[:2] not in seen] + options
+            nights[date] = nights[date][:4]
 
     for date in sorted(nights.keys() | playback.keys(), reverse=True):
         pauses, runs = nights.get(date, []), playback.get(date, [])
@@ -172,16 +199,13 @@ def review_windows(blocks, sustained, zone, outages, end):
         stop = max(right for _, right, *_ in [*pauses, *runs]) + 2 * BLOCK_SECONDS
         if stop > end or overlaps_outage(start, stop, outages):
             continue
-        bins = [blocks.get(timestamp) for timestamp in range(start, stop, BLOCK_SECONDS)]
-        high = max((block.signal for block in bins if block), default=1) or 1
-        traffic = [None if not block or block.samples < MIN_BLOCK_SAMPLES else round(9 * (block.signal / high) ** 0.5)
-                   for block in bins]
-        video = [None if level is None else round(9 * min(1, block.video / max(1, block.bytes)))
-                 for level, block in zip(traffic, bins)]
-        payload = {"traffic": "".join("." if level is None else str(level) for level in traffic),
-                   "video": "".join("." if level is None else str(level) for level in video),
-                   "pauses": [[(left - start) // BLOCK_SECONDS, (right - start) // BLOCK_SECONDS]
-                              for left, right, _ in pauses],
-                   "streams": [[(left - start) // BLOCK_SECONDS, (right - start) // BLOCK_SECONDS]
+        payload = {"wake_reference": wake_reference is not None,
+                   "pauses": [{"from": (left - start) // BLOCK_SECONDS, "to": (right - start) // BLOCK_SECONDS,
+                               "minutes": (right - left) // 60, "quiet_percent": round(contrast * 100),
+                               "video_minutes": sum(t in video_only for t in range(left, right, BLOCK_SECONDS)) * 15}
+                              for left, right, contrast in pauses],
+                   "streams": [{"from": (left - start) // BLOCK_SECONDS, "to": (right - start) // BLOCK_SECONDS,
+                                "minutes": (right - left) // 60,
+                                "known_video_bins": sum(blocks[t].video >= 2_000_000 for t in range(left, right, BLOCK_SECONDS))}
                                for left, right in runs]}
         yield date, pauses, runs, payload

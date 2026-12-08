@@ -4,6 +4,7 @@ from itertools import groupby
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .destination_report import prepare_destinations
+from .habit_facts import MIN_SERVICE_BYTES, fact_payload, facts_for
 from .routine import (
     BLOCK_SECONDS, TrafficBlock, block_start, night_candidates, overlaps_outage,
     rest_summary, review_windows, sustained_blocks,
@@ -130,7 +131,15 @@ def add_service_activity(db, profiles, blocks, where, filters, zone):
                     profile["night_video_bytes"] += used_bytes
 
 
-def insights_report(path, start, end, client, zone, hosts_enabled, outages=(), reviewer=None):
+def stream_summary(blocks, start, end):
+    services = defaultdict(int)
+    for timestamp in range(start, end, BLOCK_SECONDS):
+        for name, traffic in (blocks[timestamp].video_services or {}).items():
+            services[name] += traffic
+    return {"start": start, "end": end, "service": max(services, key=services.get, default="")}
+
+
+def insights_report(path, start, end, client, zone, hosts_enabled, outages=(), reviewer=None, wake_references=None):
     where = "minute >= ? AND minute < ?"
     filters = (start, end)
     if client:
@@ -150,42 +159,63 @@ def insights_report(path, start, end, client, zone, hosts_enabled, outages=(), r
         if hosts_enabled:
             add_service_activity(db, profiles, blocks, where, filters, zone)
     windows = []
+    available_by_peer = {}
+    wake_references = wake_references or {}
     for profile in profiles.values():
         peer = profile["id"]
         available = {time: block for time, block in blocks.get(peer, {}).items()
                      if not overlaps_outage(time, time + BLOCK_SECONDS, outages)}
+        available_by_peer[peer] = available
         sustained = sustained_blocks(available)
         finish_profile(profile, days.get(peer, {}), available, sustained, zone)
         for category in SERVICE_CATEGORIES:
             totals = profile[category]
-            totals["services"] = sorted(totals["services"].values(), key=lambda service: (-service["bytes"], service["name"]))
+            totals["services"] = sorted(
+                (service for service in totals["services"].values() if service["bytes"] >= MIN_SERVICE_BYTES),
+                key=lambda service: (-service["bytes"], service["name"]),
+            )
+            totals["bytes"] = sum(service["bytes"] for service in totals["services"])
         profile["playback"] = []
+        profile["night_streams"] = []
+        reference = wake_references.get(peer)
+        profile["wake_reference"] = reference is not None
         if reviewer:
-            nights = list(review_windows(available, sustained, zone, outages, end))[:7]
+            nights = list(review_windows(available, sustained, zone, outages, end, reference))[:7]
             windows.extend((peer, *night) for night in nights)
+            profile["night_streams"] = [stream_summary(available, *stream)
+                                        for _, _, streams, _ in nights for stream in streams]
         else:
-            profile["rest"] = dict(rest_summary(night_candidates(available, sustained, zone, outages), zone), review="local")
+            local = night_candidates(available, sustained, zone, outages, wake_reference=reference)
+            profile["rest"] = dict(rest_summary(local, zone), review="local")
     if reviewer:
         windows.sort(key=lambda window: window[1], reverse=True)
-        decisions, unavailable = reviewer.review([window[-1] for window in windows])
+        decisions, unavailable = reviewer.nights([window[-1] for window in windows])
         accepted = defaultdict(dict)
         pending = set()
         for (peer, date, pauses, streams, _), decision in zip(windows, decisions):
             if decision is None:
                 pending.add(peer)
+                if peer in wake_references and pauses:
+                    accepted[peer][date] = [pauses[0]]
                 continue
             pause, stream = decision
             if pause >= 0:
                 accepted[peer][date] = [pauses[pause]]
+            elif peer in wake_references and pauses:
+                accepted[peer][date] = [pauses[0]]
             if stream >= 0:
-                left, right = streams[stream]
-                services = defaultdict(int)
-                for timestamp in range(left, right, BLOCK_SECONDS):
-                    for name, traffic in (blocks[peer][timestamp].video_services or {}).items():
-                        services[name] += traffic
-                profiles[peer]["playback"].append({"start": left, "end": right, "service": max(services, key=services.get, default="")})
+                profiles[peer]["playback"].append(stream_summary(available_by_peer[peer], *streams[stream]))
         for peer, profile in profiles.items():
             status = ("unavailable" if unavailable else "pending") if peer in pending else "checked"
             profile["rest"] = dict(rest_summary(dict(sorted(accepted[peer].items())), zone), review=status)
-    return {"start": start, "end": end, "timezone": zone.key, "clients": clients,
-            "outages_excluded": overlaps_outage(start, end, outages), "insights": list(profiles.values())}
+
+    options = [facts_for(profile, available_by_peer[peer], zone) for peer, profile in profiles.items()]
+    decisions = reviewer.facts([fact_payload(facts) for facts in options]) if reviewer else [None] * len(options)
+    for profile, facts, chosen in zip(profiles.values(), options, decisions):
+        featured = [index for index, fact in enumerate(facts)
+                    if fact["kind"] in ("playback", "all_night", "night_span", "before_sleep", "near_sleep")]
+        selected = [index for index in chosen or [] if 0 <= index < len(facts)]
+        ordered = dict.fromkeys([*featured, *selected, *range(len(facts))])
+        profile["facts"] = [facts[index] for index in list(ordered)[:3]]
+        profile.pop("night_streams")
+    return {"start": start, "end": end, "timezone": zone.key, "clients": clients, "insights": list(profiles.values())}

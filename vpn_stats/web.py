@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 from .auth import LoginAttempts, SESSION_SECONDS, valid_new_password
 from .destination_report import ranking_options
-from .gemini import NightReviewer, configured_model
+from .gemini import InsightReviewer, configured_model
 from .insights import insights_report, report_timezone
 from .periods import time_range
 from .reports import traffic_report
@@ -25,7 +25,7 @@ MAX_FORM_BYTES = 16384
 def handler_for(args, state, observed_names, auth=None):
     attempts = LoginAttempts()
     model = configured_model() if auth else ""
-    reviewer = NightReviewer(args.db, model) if model else None
+    reviewer = InsightReviewer(args.db, model) if model else None
     pages = PAGES if auth else {"/": PAGES["/"]}
 
     class DashboardHandler(BaseHTTPRequestHandler):
@@ -185,7 +185,8 @@ def handler_for(args, state, observed_names, auth=None):
                 return
             if path == "/api/insights":
                 report = insights_report(args.db, start, end, client, zone, args.hosts,
-                                         getattr(args, "insights_outages", ()), reviewer)
+                                         getattr(args, "insights_outages", ()), reviewer,
+                                         getattr(args, "insights_wake_references", None))
             else:
                 report = traffic_report(args.db, start, end, step, client, options, chart_focus)
                 report["capture"] = observed_names.snapshot() if observed_names else {"state": "disabled"}

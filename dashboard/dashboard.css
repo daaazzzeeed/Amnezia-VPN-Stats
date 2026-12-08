@@ -696,15 +696,22 @@ td:first-child {
 .insights-heat > .missing {
   background: var(--control);
 }
-.insights-profile-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  margin: 8px 0 0;
-  font-size: .79rem;
+.insights-heat > .day-peak {
+  background: #f5a657;
 }
-.insights-profile-facts dd {
-  margin: 2px 0 0;
+.insights-peak-times, .insights-peak-legend {
+  margin: 4px 0 0;
+  font-size: .79rem;
+  color: #ffc184;
+}
+.client-facts ul {
+  margin: 8px 0 0;
+  padding-inline-start: 1.1em;
+  font-size: .86rem;
+  line-height: 1.35;
+}
+.client-facts li + li {
+  margin-top: 5px;
 }
 .insights-categories {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));

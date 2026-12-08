@@ -53,6 +53,9 @@ def initialize(path):
             CREATE TABLE IF NOT EXISTS night_reviews (
                 key TEXT PRIMARY KEY, pause INTEGER NOT NULL, stream INTEGER NOT NULL, created INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS insight_reviews (
+                key TEXT PRIMARY KEY, choices TEXT NOT NULL, created INTEGER NOT NULL
+            );
         """)
 
 
@@ -110,3 +113,4 @@ def delete_old_history(db, cutoff):
     db.execute("DELETE FROM destination_names WHERE expires < ?", (cutoff,))
     db.execute("DELETE FROM peers WHERE seen < ?", (cutoff,))
     db.execute("DELETE FROM night_reviews WHERE created < ?", (cutoff,))
+    db.execute("DELETE FROM insight_reviews WHERE created < ?", (cutoff,))
