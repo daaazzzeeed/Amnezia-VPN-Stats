@@ -105,7 +105,7 @@ function renderPage() {
 function showSection(moveFocus = false) {
   const requestedSection = location.hash.slice(1);
   section = Object.hasOwn(sectionTitles, requestedSection) ? requestedSection : "overview";
-  accountLink.href = "/account" + location.hash;
+  accountLink.href = "account" + location.hash;
   for (const link of navigation) {
     if (link.dataset.section === section) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
@@ -135,9 +135,9 @@ async function refresh() {
     destination: filters.chartFocus,
   });
   try {
-    const response = await fetch(`/api/traffic?${query}`, { signal: request.signal });
+    const response = await fetch(`api/traffic?${query}`, { signal: request.signal });
     if (response.status === 401) {
-      location.replace("/login" + location.hash);
+      location.replace("login" + location.hash);
       return;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);

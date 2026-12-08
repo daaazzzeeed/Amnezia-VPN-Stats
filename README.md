@@ -53,7 +53,7 @@ Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Choose **Русский**
 
 ### Public HTTPS access
 
-The optional Caddy proxy publishes the dashboard at a DNS name on TCP port 443. Caddy obtains and renews the domain's Let's Encrypt certificate using TLS-ALPN. The Python service listens on loopback and handles sign-in and sessions.
+The optional Caddy proxy publishes the dashboard at `/monitor/` on TCP port 443. Caddy obtains and renews the domain's Let's Encrypt certificate using TLS-ALPN. The Python service listens on loopback and handles sign-in and sessions.
 
 Add `"auth_db": "/var/lib/amnezia-vpn-stats/auth.sqlite3"` to your existing `settings.json`. Set the initial password and deploy the dashboard before enabling the proxy.
 
@@ -79,7 +79,7 @@ If updating a Basic Auth installation, set up the dashboard password before repl
 
 To migrate an IP-based proxy, replace the `DASHBOARD_IP` setting with `DASHBOARD_DOMAIN`, install the new Caddyfile, and restart `amnezia-vpn-stats-web`.
 
-Open the domain over HTTPS and sign in. Each device stays signed in for up to 14 days. Open **Access** in the dashboard to change the password or sign out. Changing the password signs out other sessions. To recover access, install `deploy/amnezia-dashboard-password` in `/usr/local/sbin/` with mode 0755 and run `sudo amnezia-dashboard-password`. The recovery command prompts for a new password and ends all sessions.
+Open `https://dashboard.example.com/monitor/` on your domain and sign in. The site root redirects to `/monitor/`. Each device stays signed in for up to 14 days. Open **Access** in the dashboard to change the password or sign out. Changing the password signs out other sessions. To recover access, install `deploy/amnezia-dashboard-password` in `/usr/local/sbin/` with mode 0755 and run `sudo amnezia-dashboard-password`. The recovery command prompts for a new password and ends all sessions.
 
 ### Update
 
@@ -88,6 +88,13 @@ Run these commands on the VPS from the same checkout.
 ```sh
 git pull --ff-only
 sudo ./deploy.sh
+```
+
+To apply proxy configuration changes for an existing HTTPS deployment, install the new Caddyfile and restart the proxy.
+
+```sh
+sudo install -m 0644 deploy/Caddyfile /etc/amnezia-vpn-stats-web/Caddyfile
+sudo systemctl restart amnezia-vpn-stats-web
 ```
 
 The installed configuration lives at `/etc/amnezia-vpn-stats/settings.json`. The default database lives at `/var/lib/amnezia-vpn-stats/traffic.sqlite3`. The installer reuses both on updates. To replace settings, pass the path to a new JSON file. To keep using an existing SQLite database from a manual installation, set `db` to its absolute path before deployment.

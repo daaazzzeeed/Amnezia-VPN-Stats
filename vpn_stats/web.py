@@ -78,7 +78,7 @@ def handler_for(args, state, observed_names, auth=None):
                 self.send_body(file.read_bytes(), content_type)
             elif path == "/login" and auth:
                 if auth.has_session(self.session()):
-                    self.redirect("/")
+                    self.redirect("./")
                 else:
                     self.send_page("auth.html")
             elif path in ("/", "/account", "/api/traffic"):
@@ -86,7 +86,7 @@ def handler_for(args, state, observed_names, auth=None):
                     if path == "/api/traffic":
                         self.send_json({"error": "signInRequired"}, 401)
                     else:
-                        self.redirect("/login")
+                        self.redirect("login")
                 elif path == "/api/traffic":
                     self.send_traffic(query)
                 elif path == "/":

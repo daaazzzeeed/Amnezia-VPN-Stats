@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <title>VPN Monitor</title>
-  <link rel="stylesheet" href="/dashboard.css">
-  <link rel="stylesheet" href="/auth.css">
-  <script type="module" src="/auth.js"></script>
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="auth.css">
+  <script type="module" src="auth.js"></script>
 </head>
 <body class="access-page">
   <div class="access-shell">
@@ -25,7 +25,7 @@
     <main class="access-card">
       <section id="login-view" aria-labelledby="sign-in-title" hidden>
         <h1 id="sign-in-title" data-text="loginTitle"></h1>
-        <form id="login-form" action="/login" method="post">
+        <form id="login-form" action="login" method="post">
           <input class="autofill-user" name="username" value="admin" autocomplete="username"
             tabindex="-1" aria-hidden="true">
           <div class="access-field">
@@ -44,7 +44,7 @@
 
       <section id="account-view" aria-labelledby="account-title" hidden>
         <h1 id="account-title" data-text="accessSettings"></h1>
-        <form id="password-form" action="/account/password" method="post">
+        <form id="password-form" action="account/password" method="post">
           <input class="autofill-user" name="username" value="admin" autocomplete="username"
             tabindex="-1" aria-hidden="true">
           <div class="access-field">
@@ -70,7 +70,7 @@
           <button type="submit" class="access-primary" data-text="changePassword"></button>
         </form>
         <footer class="access-footer">
-          <a id="return-to-dashboard" href="/" data-text="returnDashboard"></a>
+          <a id="return-to-dashboard" href="./" data-text="returnDashboard"></a>
           <button id="sign-out" type="button" data-text="signOut"></button>
         </footer>
       </section>

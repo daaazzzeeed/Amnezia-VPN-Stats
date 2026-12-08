@@ -1,8 +1,8 @@
 import { byId } from "./dom.js";
 import { preferredLanguage, setLanguage, text } from "./language.js";
 
-const account = location.pathname === "/account";
-const returnPath = "/" + location.hash;
+const account = location.pathname.endsWith("/account");
+const returnPath = "./" + location.hash;
 const form = byId(account ? "password-form" : "login-form");
 const feedback = byId(account ? "account-feedback" : "login-feedback");
 const toggle = form.querySelector("[data-toggle-password]");
@@ -42,7 +42,7 @@ async function post(path, body, button) {
     if (response.ok) return true;
     const result = await response.json();
     if (result.error === "signInRequired") {
-      location.replace("/login" + location.hash);
+      location.replace("login" + location.hash);
       return false;
     }
     showFeedback(result.error || "authUnavailable");
@@ -78,7 +78,7 @@ form.addEventListener("submit", async (event) => {
 });
 
 byId("sign-out").addEventListener("click", async (event) => {
-  if (await post("/logout", undefined, event.currentTarget)) location.replace("/login" + location.hash);
+  if (await post("logout", undefined, event.currentTarget)) location.replace("login" + location.hash);
 });
 
 language.value = preferredLanguage();
