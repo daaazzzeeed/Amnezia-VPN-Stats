@@ -1,18 +1,14 @@
 {
 	admin off
 	auto_https disable_redirects
-	default_sni {$DASHBOARD_IP}
 	servers {
 		protocols h1 h2
 	}
 }
 
-https://{$DASHBOARD_IP} {
-	bind {$DASHBOARD_IP}
-
+https://{$DASHBOARD_DOMAIN} {
 	tls {
 		issuer acme {
-			profile shortlived
 			disable_http_challenge
 		}
 	}

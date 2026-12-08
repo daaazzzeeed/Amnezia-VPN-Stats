@@ -53,7 +53,7 @@ Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Choose **Русский**
 
 ### Public HTTPS access
 
-The optional Caddy proxy publishes the dashboard on TCP port 443. It obtains and renews a short-lived Let's Encrypt certificate for the public IP using TLS-ALPN. The Python service listens on loopback and handles sign-in and sessions.
+The optional Caddy proxy publishes the dashboard at a DNS name on TCP port 443. Caddy obtains and renews the domain's Let's Encrypt certificate using TLS-ALPN. The Python service listens on loopback and handles sign-in and sessions.
 
 Add `"auth_db": "/var/lib/amnezia-vpn-stats/auth.sqlite3"` to your existing `settings.json`. Set the initial password and deploy the dashboard before enabling the proxy.
 
@@ -62,7 +62,13 @@ sudo python3 main.py --auth-db /var/lib/amnezia-vpn-stats/auth.sqlite3 --set-pas
 sudo ./deploy.sh settings.json
 ```
 
-Install a Caddy release with IP certificate support at `/opt/amnezia-vpn-stats-web/bin/caddy`. Install the supplied `deploy/Caddyfile` in `/etc/amnezia-vpn-stats-web/` and `deploy/amnezia-vpn-stats-web.service` in `/etc/systemd/system/`. Set `DASHBOARD_IP` to the public IPv4 address in `/etc/amnezia-vpn-stats-web/settings`, and set `DASHBOARD_PORT` if the dashboard uses a port other than 8765. Open TCP port 443 and run the following commands.
+Point the domain's DNS record at the VPS. Install Caddy at `/opt/amnezia-vpn-stats-web/bin/caddy`, the supplied `deploy/Caddyfile` in `/etc/amnezia-vpn-stats-web/`, and `deploy/amnezia-vpn-stats-web.service` in `/etc/systemd/system/`. In `/etc/amnezia-vpn-stats-web/settings`, set `DASHBOARD_DOMAIN` to the hostname. Set `DASHBOARD_PORT` if the dashboard uses a port other than 8765.
+
+```ini
+DASHBOARD_DOMAIN=dashboard.example.com
+```
+
+Open TCP port 443 and run the following commands.
 
 ```sh
 sudo systemctl daemon-reload
@@ -71,7 +77,9 @@ sudo systemctl enable --now amnezia-vpn-stats-web
 
 If updating a Basic Auth installation, set up the dashboard password before replacing the Caddy configuration and unit. After replacing them, run `sudo systemctl restart amnezia-vpn-stats-web` to activate the browser sign-in form.
 
-Open `https://YOUR_VPS_IP/` and sign in. Each device stays signed in for up to 14 days. Open **Access** in the dashboard to change the password or sign out. Changing the password signs out other sessions. To recover access, install `deploy/amnezia-dashboard-password` in `/usr/local/sbin/` with mode 0755 and run `sudo amnezia-dashboard-password`. The recovery command prompts for a new password and ends all sessions.
+To migrate an IP-based proxy, replace the `DASHBOARD_IP` setting with `DASHBOARD_DOMAIN`, install the new Caddyfile, and restart `amnezia-vpn-stats-web`.
+
+Open the domain over HTTPS and sign in. Each device stays signed in for up to 14 days. Open **Access** in the dashboard to change the password or sign out. Changing the password signs out other sessions. To recover access, install `deploy/amnezia-dashboard-password` in `/usr/local/sbin/` with mode 0755 and run `sudo amnezia-dashboard-password`. The recovery command prompts for a new password and ends all sessions.
 
 ### Update
 
