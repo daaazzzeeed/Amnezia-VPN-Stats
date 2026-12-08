@@ -4,13 +4,18 @@ from itertools import groupby
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .destination_report import prepare_destinations
-from .routine import TrafficBlock, block_start, night_candidates, rest_summary, sustained_blocks
+from .routine import (
+    BLOCK_SECONDS, TrafficBlock, block_start, night_candidates, overlaps_outage,
+    rest_summary, review_windows, sustained_blocks,
+)
 from .storage import database
 
 NIGHT_END_HOUR = 6
 SERVICE_CATEGORIES = {
     "video": ("YouTube", "TikTok", "Netflix", "Twitch", "Disney+", "Prime Video", "VK Video", "Rutube", "Kinopoisk"),
     "messaging": ("WhatsApp", "Telegram", "Signal", "Messenger", "Discord", "Snapchat", "Slack", "Microsoft Teams"),
+    "social": ("Instagram", "Facebook", "Threads", "X", "Reddit", "VKontakte", "OK", "Pinterest"),
+    "music": ("Spotify", "Apple Music", "SoundCloud", "Yandex Music"),
 }
 
 
@@ -27,7 +32,7 @@ def client_profile(peer_id, name, address):
         "download": 0, "upload": 0, "bytes": 0, "observed_minutes": 0,
         "night_video_bytes": 0,
         "hours": [
-            {"download": 0, "upload": 0, "sustained": 0, "observed_minutes": 0, "video_bytes": 0}
+            {"sustained": 0, "samples": 0, "video_bytes": 0}
             for _ in range(24)
         ],
     }
@@ -55,25 +60,34 @@ def add_activity(db, profiles, where, filters, zone):
         for sample in samples:
             peer = sample["peer"]
             profile = profile_for(profiles, peer)
-            hour = profile["hours"][clock.hour]
             traffic = sample["bytes"]
             profile["bytes"] += traffic
             profile["observed_minutes"] += 1
-            hour["observed_minutes"] += 1
             days[peer][local_date] += traffic
             blocks[peer][block_start(minute)].add(traffic)
             for field in ("download", "upload"):
                 profile[field] += sample[field]
-                hour[field] += sample[field]
     return days, blocks
 
 
-def finish_profile(profile, days, blocks, zone):
-    sustained = sustained_blocks(blocks)
-    for timestamp in sustained:
+def finish_profile(profile, days, blocks, sustained, zone):
+    substantial = set(sustained)
+    for timestamp, block in blocks.items():
         hour = datetime.fromtimestamp(timestamp, zone).hour
-        profile["hours"][hour]["sustained"] += blocks[timestamp].samples
-    profile["rest"] = rest_summary(night_candidates(blocks, sustained, zone), zone)
+        profile["hours"][hour]["samples"] += block.samples
+        if timestamp in substantial:
+            profile["hours"][hour]["sustained"] += block.samples
+    hours = profile["hours"]
+    rates = [hour["sustained"] / hour["samples"] if hour["samples"] >= 30 else 0 for hour in hours]
+    daytime = sorted((hour for hour in range(7, 23) if rates[hour] > rates[hour - 1] and rates[hour] >= rates[hour + 1]),
+                     key=lambda hour: (-rates[hour], -hours[hour]["sustained"]))
+    profile["day_peaks"] = []
+    for hour in daytime:
+        if all(abs(hour - peak) >= 3 for peak in profile["day_peaks"]):
+            profile["day_peaks"].append(hour)
+        if len(profile["day_peaks"]) == 2:
+            break
+    profile["day_peaks"].sort()
     busiest = None
     if profile["bytes"]:
         date, traffic = max(days.items(), key=lambda entry: entry[1])
@@ -84,7 +98,7 @@ def finish_profile(profile, days, blocks, zone):
     )
 
 
-def add_service_activity(db, profiles, where, filters, zone):
+def add_service_activity(db, profiles, blocks, where, filters, zone):
     prepare_destinations(db, where, filters)
     db.execute("CREATE TEMP TABLE service_categories (service TEXT PRIMARY KEY, category TEXT NOT NULL)")
     db.executemany("INSERT INTO service_categories VALUES (?, ?)", (
@@ -100,12 +114,15 @@ def add_service_activity(db, profiles, where, filters, zone):
         for (peer, category), services in groupby(samples, key=lambda row: (row["peer"], row["category"])):
             profile = profile_for(profiles, peer)
             totals = profile[category]
+            block = blocks.get(peer, {}).get(block_start(minute)) if category == "video" else None
             used_bytes = 0
             for row in services:
                 name = row["service"]
                 service = totals["services"].setdefault(name, {"name": name, "bytes": 0})
                 service["bytes"] += row["bytes"]
                 used_bytes += row["bytes"]
+                if block is not None:
+                    block.add_video(name, row["bytes"])
             totals["bytes"] += used_bytes
             if category == "video":
                 profile["hours"][hour]["video_bytes"] += used_bytes
@@ -113,7 +130,7 @@ def add_service_activity(db, profiles, where, filters, zone):
                     profile["night_video_bytes"] += used_bytes
 
 
-def insights_report(path, start, end, client, zone, hosts_enabled):
+def insights_report(path, start, end, client, zone, hosts_enabled, outages=(), reviewer=None):
     where = "minute >= ? AND minute < ?"
     filters = (start, end)
     if client:
@@ -131,11 +148,44 @@ def insights_report(path, start, end, client, zone, hosts_enabled):
         }
         days, blocks = add_activity(db, profiles, where, filters, zone)
         if hosts_enabled:
-            add_service_activity(db, profiles, where, filters, zone)
+            add_service_activity(db, profiles, blocks, where, filters, zone)
+    windows = []
     for profile in profiles.values():
         peer = profile["id"]
-        finish_profile(profile, days.get(peer, {}), blocks.get(peer, {}), zone)
+        available = {time: block for time, block in blocks.get(peer, {}).items()
+                     if not overlaps_outage(time, time + BLOCK_SECONDS, outages)}
+        sustained = sustained_blocks(available)
+        finish_profile(profile, days.get(peer, {}), available, sustained, zone)
         for category in SERVICE_CATEGORIES:
             totals = profile[category]
             totals["services"] = sorted(totals["services"].values(), key=lambda service: (-service["bytes"], service["name"]))
-    return {"start": start, "end": end, "timezone": zone.key, "clients": clients, "insights": list(profiles.values())}
+        profile["playback"] = []
+        if reviewer:
+            nights = list(review_windows(available, sustained, zone, outages, end))[:7]
+            windows.extend((peer, *night) for night in nights)
+        else:
+            profile["rest"] = dict(rest_summary(night_candidates(available, sustained, zone, outages), zone), review="local")
+    if reviewer:
+        windows.sort(key=lambda window: window[1], reverse=True)
+        decisions, unavailable = reviewer.review([window[-1] for window in windows])
+        accepted = defaultdict(dict)
+        pending = set()
+        for (peer, date, pauses, streams, _), decision in zip(windows, decisions):
+            if decision is None:
+                pending.add(peer)
+                continue
+            pause, stream = decision
+            if pause >= 0:
+                accepted[peer][date] = [pauses[pause]]
+            if stream >= 0:
+                left, right = streams[stream]
+                services = defaultdict(int)
+                for timestamp in range(left, right, BLOCK_SECONDS):
+                    for name, traffic in (blocks[peer][timestamp].video_services or {}).items():
+                        services[name] += traffic
+                profiles[peer]["playback"].append({"start": left, "end": right, "service": max(services, key=services.get, default="")})
+        for peer, profile in profiles.items():
+            status = ("unavailable" if unavailable else "pending") if peer in pending else "checked"
+            profile["rest"] = dict(rest_summary(dict(sorted(accepted[peer].items())), zone), review=status)
+    return {"start": start, "end": end, "timezone": zone.key, "clients": clients,
+            "outages_excluded": overlaps_outage(start, end, outages), "insights": list(profiles.values())}

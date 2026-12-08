@@ -172,10 +172,8 @@
             </div>
           </header>
           <div class="rest-grid" id="insights-rest-rows"></div>
-          <div class="rest-review" id="insights-review" hidden>
-            <button type="button" class="control" id="insights-review-button" data-text="insightsAiReview" hidden></button>
-            <div id="insights-review-result" aria-live="polite"></div>
-          </div>
+          <p class="panel-note" id="insights-sleep-status" role="status" hidden></p>
+          <p class="panel-note" id="insights-outage" data-text="insightsOutage" hidden></p>
         </section>
         <div class="insights-facts" id="insights-facts" role="region" data-label="insightsFindings"></div>
         <section class="panel" aria-labelledby="insights-hours-title">
@@ -184,21 +182,11 @@
               <h2 id="insights-hours-title" data-text="insightsHours"></h2>
               <p id="insights-timezone"></p>
             </div>
-            <label class="filter-field">
-              <span data-text="insightsMeasure"></span>
-              <select id="insights-hour-metric" class="control">
-                <option value="sustained" data-text="insightsSustained"></option>
-                <option value="download" data-text="download"></option>
-                <option value="upload" data-text="upload"></option>
-                <option value="video_bytes" data-text="insightsVideoBytes"></option>
-              </select>
-            </label>
           </header>
           <div class="insights-hour-profiles">
             <div class="insights-hour-scale" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
             <div id="insights-profiles"></div>
           </div>
-          <p class="panel-note" data-text="insightsHourNote"></p>
         </section>
         <div class="insights-categories" id="insights-categories">
           <section class="panel" aria-labelledby="insights-video-title">
@@ -209,14 +197,7 @@
             <header class="panel-header"><h2 id="insights-messaging-title" data-text="insightsMessaging"></h2></header>
             <div id="insights-messaging" class="insights-categories-list"></div>
           </section>
-          <p class="insights-category-note muted" data-text="insightsCategoryNote"></p>
         </div>
-        <p id="insights-hosts-disabled" class="muted" data-text="insightsHostsDisabled" hidden></p>
-        <details class="panel insights-method">
-          <summary data-text="insightsMethod"></summary>
-          <p data-text="insightsTrafficNote"></p>
-          <p data-text="insightsRestMethod"></p>
-        </details>
       </div>
     </div>
 

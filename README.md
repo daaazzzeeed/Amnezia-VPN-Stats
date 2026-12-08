@@ -16,11 +16,11 @@ Lightweight Python service and web dashboard for monitoring AmneziaWG on a Linux
 
 ### Activity patterns
 
-The hourly view shows the share of samples in sustained traffic bursts. Switch to a volume view to see isolated transfers. Video and messenger rankings use traffic totals for recognized destinations, including background transfers.
+Each client has a single activity strip, daytime peaks, and facts about video, social media, music, and messenger traffic. The service rankings use recognized traffic volume, including background transfers.
 
-Overnight pauses look for drops lasting 3–14 hours between sustained traffic in the evening and the following morning. The analysis uses 15-minute bins, adjusts to the client's background level and requires coverage across the pause. The client card shows median boundaries in the browser's time zone and the number of nights they came from. A sustained transfer can also affect the estimate. The separately displayed nighttime video volume covers 00:00–05:59.
+Sleep estimates show approximate bedtimes, wake-up times, and durations based on VPN traffic. Open a card's night list for the individual dates. Configure known gaps in `insights_outages` in `settings.json`, as an array of `[start, end]` pairs with ISO timestamps and UTC offsets. Those periods are excluded from schedule calculations and the traffic history remains available.
 
-On a password-protected installation, Gemini can review pauses for one client on demand. Set `GEMINI_API_KEY` and, optionally, `GEMINI_MODEL` in `/etc/amnezia-vpn-stats/.env`, keep the file readable only by root, and restart `amnezia-vpn-stats`. Gemini gets relative traffic levels and candidate interval offsets for up to seven nights. The monitor validates the chosen candidates locally. The dashboard computes overnight pauses locally on every report.
+On a password-protected installation with `GEMINI_API_KEY` configured in `/etc/amnezia-vpn-stats/.env`, Gemini automatically reviews up to seven candidate nights per client in the selected range. Set `GEMINI_MODEL` there to select a model. The request contains relative traffic and video levels and candidate interval offsets. The monitor validates choices, caches them in SQLite, and shows accepted sleep estimates and possible background playback. Keep the environment file readable only by root.
 
 ## Install on a VPS
 

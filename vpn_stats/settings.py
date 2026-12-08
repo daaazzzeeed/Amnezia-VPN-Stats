@@ -1,5 +1,6 @@
 import argparse
 import json
+from datetime import datetime
 from pathlib import Path
 
 
@@ -20,6 +21,7 @@ SETTINGS = {
     "resolve_hostnames": (bool, False, "Look up destination PTR records"),
     "capture_metadata": (bool, False, "Observe DNS and TLS/QUIC hostnames on AWG"),
     "tcpdump_bin": (str, "tcpdump", "Packet capture command"),
+    "insights_outages": (list, [], "Time ranges to exclude from habit estimates (JSON array)"),
 }
 
 
@@ -39,6 +41,23 @@ def read_settings(path):
     return settings
 
 
+def outage_ranges(values):
+    if not isinstance(values, list):
+        raise ValueError("insights_outages must be a list of [start, end] pairs")
+    ranges = []
+    for pair in values:
+        if not isinstance(pair, list) or len(pair) != 2 or not all(isinstance(value, str) for value in pair):
+            raise ValueError("Use ISO timestamps in [start, end] pairs for insights_outages")
+        clocks = [datetime.fromisoformat(value.replace("Z", "+00:00")) for value in pair]
+        if any(clock.utcoffset() is None or clock.second or clock.microsecond for clock in clocks):
+            raise ValueError("Each outage timestamp needs a timezone and whole minutes")
+        start, end = [int(clock.timestamp()) for clock in clocks]
+        if not 0 <= start < end:
+            raise ValueError("Outage end must follow the start")
+        ranges.append((start, end))
+    return ranges
+
+
 def parse_args():
     config_parser = argparse.ArgumentParser(add_help=False)
     config_parser.add_argument("--config", type=Path, help="JSON settings file")
@@ -47,7 +66,7 @@ def parse_args():
     parser = argparse.ArgumentParser(description="AmneziaWG monitoring service", parents=[config_parser])
     for key, (value_type, default, description) in SETTINGS.items():
         flag = "--" + key.replace("_", "-")
-        argument = {"action": "store_true"} if value_type is bool else {"type": value_type}
+        argument = {"action": "store_true"} if value_type is bool else {"type": json.loads if value_type is list else value_type}
         parser.add_argument(flag, default=default, help=description, **argument)
     parser.add_argument("--set-password", action="store_true", help="set the password and end existing sessions")
     parser.add_argument("--check-config", action="store_true", help="validate settings and print the configured port")
@@ -59,6 +78,10 @@ def parse_args():
             parser.error(str(error))
 
     args = parser.parse_args()
+    try:
+        args.insights_outages = outage_ranges(args.insights_outages)
+    except (ValueError, OverflowError) as error:
+        parser.error(str(error))
     if not 1 <= args.interval <= 60 or args.retention_days < 7:
         parser.error("Polling interval must be 1 to 60 seconds and retention at least 7 days.")
     if not 0 <= args.port <= 65535 or (args.check_config and args.port == 0):

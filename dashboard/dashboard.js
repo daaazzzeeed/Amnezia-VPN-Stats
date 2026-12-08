@@ -84,7 +84,7 @@ function renderPage() {
   renderNotice();
   byId("report-loading").hidden = insights || Boolean(report) || failed;
   for (const panel of panels) panel.hidden = panel.dataset.view !== section || (!report && !insights);
-  if (insights) renderInsights({ report, loading: !report && !failed, failed, onSelectClient: selectClient, scope: lastInsightsQuery });
+  if (insights) renderInsights({ report, loading: !report && !failed, failed, onSelectClient: selectClient });
   if (!report) {
     clientFilter.options[0].textContent = text(filters.client ? "loading" : "allClients");
     return;
@@ -136,9 +136,9 @@ async function refresh() {
   lastRefresh = Date.now();
   const request = new AbortController();
   pendingRequest = request;
-  const timeout = setTimeout(() => request.abort(), 20000);
-  const range = filters.period === "custom" ? filters.custom : { period: filters.period };
   const insights = section === "insights";
+  const timeout = setTimeout(() => request.abort(), insights ? 35000 : 20000);
+  const range = filters.period === "custom" ? filters.custom : { period: filters.period };
   const search = filters.search;
   const options = insights ? { tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" } : {
     search, sort: filters.sort, page: filters.page, destination: filters.chartFocus,

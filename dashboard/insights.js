@@ -1,9 +1,6 @@
 import { byId } from "./dom.js";
 import { clientName, destinationName, formatBytes, formatClock, formatDuration, formatNumber, text } from "./language.js";
 
-const hourMetric = byId("insights-hour-metric");
-let reviewState;
-
 function node(tag, className = "", value = "") {
   const element = document.createElement(tag);
   element.className = className;
@@ -11,286 +8,202 @@ function node(tag, className = "", value = "") {
   return element;
 }
 
-function clientLabel(client, onSelectClient) {
-  if (!onSelectClient) return document.createTextNode(clientName(client));
+function clientLabel(client, select) {
+  if (!select) return document.createTextNode(clientName(client));
   const button = node("button", "name-button", clientName(client));
   button.type = "button";
-  button.onclick = () => onSelectClient(client.id);
+  button.onclick = () => select(client.id);
   return button;
 }
 
-function timeOfDay(minute) {
+function clock(minute) {
   return [Math.floor(minute / 60), minute % 60].map((part) => String(part).padStart(2, "0")).join(":");
 }
 
 function hourRange(hour) {
-  return `${timeOfDay(hour * 60)}–${timeOfDay((hour + 1) * 60)}`;
+  return `${clock(hour * 60)}–${clock((hour + 1) * 60)}`;
 }
 
-function share(value, total) {
-  return total ? `${formatNumber(100 * value / total)}%` : "—";
-}
-
-function dateLabel(date) {
-  return new Intl.DateTimeFormat(document.documentElement.lang, {
-    day: "numeric", month: "short", weekday: "short", timeZone: "UTC",
-  }).format(new Date(date));
-}
-
-function fact(label, value, note) {
-  const card = node("div", "metric insights-fact");
-  const headline = node("strong");
-  headline.append(value);
-  card.append(node("span", "", text(label)), headline, node("small", "", note));
-  return card;
-}
-
-function renderFindings(clients, onSelectClient) {
-  const cards = [];
-  const quietest = clients.filter((client) => client.observed_minutes)
-    .sort((left, right) => left.bytes - right.bytes);
-  if (quietest.length > 1 && quietest[0].bytes < quietest[1].bytes) {
-    const client = quietest[0];
-    cards.push(fact("insightsQuietest", clientLabel(client, onSelectClient),
-      `${formatBytes(client.bytes)} · ${text("insightsSampled")} ${formatDuration(client.observed_minutes * 60)}`));
-  }
-
-  const nightVideo = clients.reduce((leader, client) =>
-    client.night_video_bytes > (leader?.night_video_bytes ?? 0) ? client : leader, null);
-  if (nightVideo) {
-    const bytes = formatBytes(nightVideo.night_video_bytes);
-    const hours = text("insightsNightTime");
-    cards.push(clients.length > 1
-      ? fact("insightsNightVideoLeader", clientLabel(nightVideo, onSelectClient), `${bytes} · ${hours}`)
-      : fact("insightsNightVideo", bytes, hours));
-  }
-
-  const busiest = clients.filter((client) => client.busiest_day)
-    .sort((left, right) => right.busiest_day.bytes - left.busiest_day.bytes)[0];
-  if (busiest) {
-    const { date, bytes } = busiest.busiest_day;
-    const note = `${dateLabel(date)} · ${formatBytes(bytes)}`;
-    cards.push(clients.length > 1
-      ? fact("insightsBusiestDay", clientLabel(busiest, onSelectClient), note)
-      : fact("insightsBusiestDay", dateLabel(date), formatBytes(bytes)));
-  }
-
-  const videoTotals = Array.from({ length: 24 }, (_, hour) =>
-    clients.reduce((total, client) => total + client.hours[hour].video_bytes, 0));
-  const peak = Math.max(...videoTotals);
-  if (peak) cards.push(fact("insightsPeakVideo", hourRange(videoTotals.indexOf(peak)), formatBytes(peak)));
-  byId("insights-facts").replaceChildren(...cards);
-}
-
-function definitionList(className, pairs) {
-  const list = node("dl", className);
+function metrics(pairs) {
+  const list = node("dl", "rest-times");
   for (const [label, value] of pairs) {
-    const pair = node("div");
-    pair.append(node("dt", "", label), node("dd", "", value));
-    list.append(pair);
+    const item = node("div");
+    item.append(node("dt", "muted", text(label)), node("dd", "", value));
+    list.append(item);
   }
   return list;
 }
 
 function nightList(nights) {
   const list = node("ul", "rest-nights");
-  for (const night of [...nights].reverse()) {
+  for (const { start, end } of [...nights].reverse()) {
     const row = node("li");
-    row.append(node("span", "muted", dateLabel(night.date)),
-      node("span", "", `${formatClock(night.start)} → ${formatClock(night.end)}`),
-      node("span", "muted", formatDuration(night.end - night.start)));
+    row.append(node("strong", "", `${text("insightsNightOf")} ${formatClock(end, true)}`), metrics([
+      ["insightsRestStart", `≈${formatClock(start)}`],
+      ["insightsRestEnd", `≈${formatClock(end)}`],
+      ["insightsRestDuration", `≈${formatDuration(end - start)}`],
+    ]));
     list.append(row);
   }
   return list;
 }
 
-function restTimes(rest) {
-  return definitionList("rest-times", [
-    [text("insightsRestStart"), timeOfDay(rest.typical_start)],
-    [text("insightsRestEnd"), timeOfDay(rest.typical_end)],
-    [text("insightsRestNights"), formatNumber(rest.nights.length)],
-  ]);
-}
-
-function renderRest(clients, onSelectClient) {
-  const rows = clients.map((client) => {
-    const card = node("div", "rest-card");
-    const heading = node("h3");
-    heading.append(clientLabel(client, onSelectClient));
-    card.append(heading);
-    const { nights } = client.rest;
-    if (!nights.length) {
-      card.append(node("p", "muted", text("insightsRestNoData")));
-      return card;
-    }
-    card.append(restTimes(client.rest));
-    if (clients.length === 1) card.append(nightList(nights));
-    return card;
-  });
-  byId("insights-rest-rows").replaceChildren(...rows);
-}
-
-function renderReview(report, clients, scope) {
-  const panel = byId("insights-review");
-  const button = byId("insights-review-button");
-  const result = byId("insights-review-result");
-  const client = clients.length === 1 ? clients[0] : null;
-  const key = client ? `${scope}:${client.id}` : "";
-  if (reviewState?.key !== key) reviewState = { key };
-  panel.hidden = !report.gemini_enabled;
-  if (panel.hidden) return;
-  if (!client) {
-    button.hidden = true;
-    result.textContent = text("insightsAiSelect");
-    return;
-  }
-  button.hidden = false;
-  const state = reviewState;
-  function showResult() {
-    button.disabled = state.loading || !client.rest.nights.length;
-    result.replaceChildren();
-    if (state.report) {
-      const { nights, reviewed } = state.report;
-      result.append(node("p", "muted", `${text("insightsAiAccepted")} ${nights.length} / ${reviewed}`));
-      if (nights.length) result.append(restTimes(state.report), nightList(nights));
-    } else {
-      const message = state.loading ? "insightsAiLoading" : state.error || "insightsAiData";
-      result.append(node("p", "muted", text(message)));
-    }
-  }
-  showResult();
-  button.onclick = async () => {
-    state.loading = true;
-    state.report = null;
-    state.error = "";
-    showResult();
-    const body = new URLSearchParams({ start: report.start, end: report.end, client: client.id, tz: report.timezone });
-    const request = new AbortController();
-    const timeout = setTimeout(() => request.abort(), 20000);
-    try {
-      const response = await fetch("api/rest-review", { method: "POST", body, signal: request.signal });
-      if (response.status === 401) {
-        location.replace("login" + location.hash);
-        return;
+function renderSleep(clients, select, excluded) {
+  const container = byId("insights-rest-rows");
+  const open = new Set([...container.querySelectorAll("details[open]")].map((item) => item.dataset.client));
+  byId("insights-outage").hidden = !excluded;
+  const visible = clients.length > 1 ? clients.filter((client) => client.rest.nights.length) : clients;
+  const status = byId("insights-sleep-status");
+  const pending = clients.some((client) => client.rest.review === "pending");
+  const unavailable = clients.some((client) => client.rest.review === "unavailable");
+  status.hidden = clients.length === 1 || (visible.length > 0 && !pending && !unavailable);
+  status.textContent = text(pending ? "insightsAiLoading" : unavailable ? "insightsAiUnavailable" : "insightsRestNoData");
+  container.replaceChildren(...visible.map((client) => {
+    const card = node("article", "rest-card");
+    const name = node("h3");
+    name.append(clientLabel(client, select));
+    card.append(name);
+    const { nights, review, typical_start, typical_end, typical_duration, weekend_shift } = client.rest;
+    if (nights.length) {
+      card.append(metrics([
+        ["insightsRestStart", `≈${clock(typical_start)}`],
+        ["insightsRestEnd", `≈${clock(typical_end)}`],
+        ["insightsRestDuration", `≈${formatDuration(typical_duration)}`],
+      ]));
+      if (weekend_shift) {
+        const key = weekend_shift > 0 ? "insightsWeekendLater" : "insightsWeekendEarlier";
+        card.append(node("p", "muted", `${text(key)} ${formatDuration(60 * Math.abs(weekend_shift))}`));
       }
-      if (response.ok) state.report = await response.json();
-      else state.error = response.status === 429 ? "insightsAiBusy" : "insightsAiUnavailable";
-    } catch {
-      state.error = "insightsAiUnavailable";
-    } finally {
-      clearTimeout(timeout);
-      state.loading = false;
-      if (reviewState === state && location.hash === "#insights") showResult();
+      const details = node("details", "rest-details");
+      details.dataset.client = client.id;
+      details.open = open.has(client.id);
+      details.append(node("summary", "", `${text("insightsByNight")} · ${formatNumber(nights.length)}`), nightList(nights));
+      card.append(details);
     }
-  };
+    if (clients.length === 1 && (review === "pending" || review === "unavailable" || !nights.length)) {
+      const label = review === "pending" ? "insightsAiLoading"
+        : review === "unavailable" ? "insightsAiUnavailable" : "insightsRestNoData";
+      card.append(node("p", "muted", text(label)));
+    }
+    return card;
+  }));
 }
 
-function renderHours(clients) {
-  const container = byId("insights-profiles");
-  const open = new Set([...container.querySelectorAll("details[open]")].map((row) => row.dataset.client));
-  const defaultOpen = clients.length === 1 && (container.children.length !== 1
-    || container.firstElementChild.dataset.client !== clients[0].id);
-  const focused = container.contains(document.activeElement) ? document.activeElement.closest("details")?.dataset.client : null;
-  const metric = hourMetric.value;
-  const sustained = metric === "sustained";
-  const amount = (hour) => sustained ? (hour.observed_minutes ? hour.sustained / hour.observed_minutes : 0) : hour[metric];
-  const maximum = sustained ? 1 : clients.reduce((high, client) => Math.max(high, ...client.hours.map(amount)), 0);
-  const rows = clients.map((client) => {
-    const row = node("details", "insights-profile");
-    row.dataset.client = client.id;
-    row.open = defaultOpen || open.has(client.id);
-    const summary = node("summary");
-    const heading = node("span", "insights-profile-heading");
-    const days = `${formatNumber(client.active_days)} / ${formatNumber(client.observed_days)}`;
-    heading.append(node("strong", "", clientName(client)), node("span", "muted", `${text("insightsDays")} ${days}`));
-    const strip = node("span", "insights-hour-strip");
+function highlight(label, value, note) {
+  const card = node("div", "metric insights-fact");
+  const heading = node("strong");
+  heading.append(value);
+  card.append(node("span", "", text(label)), heading, node("small", "", note));
+  return card;
+}
+
+function renderHighlights(clients, select) {
+  const cards = [];
+  const ranked = clients.filter((client) => client.observed_minutes).sort((a, b) => b.bytes - a.bytes);
+  if (ranked.length > 1) {
+    for (const [label, client] of [["insightsMost", ranked[0]], ["insightsQuietest", ranked.at(-1)]]) {
+      cards.push(highlight(label, clientLabel(client, select), formatBytes(client.bytes)));
+    }
+  }
+  const video = clients.reduce((leader, client) => client.night_video_bytes > (leader?.night_video_bytes ?? 0) ? client : leader, null);
+  if (video) {
+    cards.push(highlight("insightsNightVideo", clientLabel(video, select), `${formatBytes(video.night_video_bytes)} · 00:00–06:00`));
+  }
+  const hourlyVideo = Array.from({ length: 24 }, (_, hour) => clients.reduce((total, client) => total + client.hours[hour].video_bytes, 0));
+  const peak = Math.max(...hourlyVideo);
+  if (peak) cards.push(highlight("insightsPeakVideo", hourRange(hourlyVideo.indexOf(peak)), formatBytes(peak)));
+  byId("insights-facts").replaceChildren(...cards);
+}
+
+const contentLabels = { video: "insightsVideoKind", social: "insightsSocialKind", music: "insightsMusicKind" };
+
+function profileFacts(client) {
+  const facts = [];
+  if (client.day_peaks.length) {
+    facts.push(["insightsPeaks", client.day_peaks.map(hourRange).join(" · ")]);
+  }
+  const kinds = Object.keys(contentLabels).sort((a, b) => client[b].bytes - client[a].bytes);
+  const [kind] = kinds;
+  if (client[kind].bytes) {
+    const service = destinationName(client[kind].services[0].name);
+    facts.push(["insightsContent", `${text(contentLabels[kind])} · ${service}`]);
+  }
+  if (client.messaging.bytes) facts.push(["insightsMessenger", destinationName(client.messaging.services[0].name)]);
+  const [playback] = client.playback;
+  if (playback) {
+    const span = `${formatClock(playback.start)}–${formatClock(playback.end)}`;
+    const detail = [destinationName(playback.service), formatClock(playback.end, true), span, formatDuration(playback.end - playback.start)];
+    facts.push(["insightsPlayback", detail.filter(Boolean).join(" · ")]);
+  }
+  if (client.busiest_day) {
+    const { date, bytes } = client.busiest_day;
+    const day = new Intl.DateTimeFormat(document.documentElement.lang, { day: "numeric", month: "short", timeZone: "UTC" });
+    facts.push(["insightsBusiestDay", `${day.format(new Date(date))} · ${formatBytes(bytes)}`]);
+  }
+  return facts;
+}
+
+function renderProfiles(clients, select) {
+  byId("insights-profiles").replaceChildren(...clients.map((client) => {
+    const row = node("article", "insights-profile");
+    const heading = node("h3");
+    heading.append(clientLabel(client, select));
+    const strip = node("div", "insights-heat");
     strip.setAttribute("aria-hidden", "true");
-    const pairs = client.hours.map((hour, index) => {
-      const range = hourRange(index);
-      const level = amount(hour);
-      const sampled = hour.observed_minutes > 0 || level > 0;
-      const value = sampled ? (sustained ? share(hour.sustained, hour.observed_minutes) : formatBytes(level)) : text("insightsUnobserved");
-      const slot = node("span", "insights-hour");
-      slot.classList.toggle("unobserved", !sampled);
-      if (level) slot.style.setProperty("--intensity", Math.sqrt(level / maximum));
-      slot.title = `${range} · ${value}`;
-      strip.append(slot);
-      return [range, value];
+    client.hours.forEach((hour, index) => {
+      const segment = node("span");
+      segment.title = hourRange(index);
+      segment.style.setProperty("--heat", `${hour.samples ? 100 * Math.sqrt(hour.sustained / hour.samples) : 0}%`);
+      if (!hour.samples) segment.classList.add("missing");
+      strip.append(segment);
     });
-    summary.append(heading, strip);
-
-    const metrics = definitionList("insights-profile-stats", [
-      [text("totalTraffic"), client.observed_minutes ? formatBytes(client.bytes) : "—"],
-      [text("download"), client.observed_minutes ? formatBytes(client.download) : "—"],
-      [text("upload"), client.observed_minutes ? formatBytes(client.upload) : "—"],
-      [text("insightsBusiestDay"), client.busiest_day
-        ? `${dateLabel(client.busiest_day.date)} · ${formatBytes(client.busiest_day.bytes)}` : "—"],
-    ]);
-    row.append(summary, metrics, definitionList("insights-hour-values", pairs));
+    const summary = node("dl", "insights-profile-facts");
+    for (const [label, value] of profileFacts(client)) {
+      const fact = node("div");
+      fact.append(node("dt", "muted", text(label)), node("dd", "", value));
+      summary.append(fact);
+    }
+    row.append(heading, strip, summary);
     return row;
-  });
-  container.replaceChildren(...rows);
-  if (focused) rows.find((row) => row.dataset.client === focused)?.firstElementChild.focus({ preventScroll: true });
+  }));
 }
 
-function renderCategory(container, clients, category, onSelectClient) {
-  const ranked = clients.filter((client) => client[category].bytes)
-    .sort((left, right) => right[category].bytes - left[category].bytes);
+function renderTop(container, clients, category) {
+  const totals = new Map();
+  for (const client of clients) {
+    for (const service of client[category].services) totals.set(service.name, (totals.get(service.name) ?? 0) + service.bytes);
+  }
+  const ranked = [...totals].sort((a, b) => b[1] - a[1]).slice(0, 5);
   if (!ranked.length) {
     container.replaceChildren(node("p", "muted", text("insightsNoCategory")));
     return;
   }
-  const openServices = new Set([...container.querySelectorAll("details[open]")].map((row) => row.dataset.client));
   const list = node("ol", "insights-service-ranking");
-  for (const client of ranked) {
-    const { bytes, services } = client[category];
-    const row = node("li");
-    const heading = node("div", "insights-category-row");
-    const name = node("strong");
-    name.append(clientLabel(client, onSelectClient));
-    const amount = node("strong", "insights-category-amount", formatBytes(bytes));
-    heading.append(name, amount);
-    const lead = services[0];
-    row.append(heading);
-    if (services.length === 1) row.append(node("small", "", destinationName(lead.name)));
-    if (services.length > 1) {
-      const detail = node("details", "insights-services");
-      detail.dataset.client = client.id;
-      detail.open = openServices.has(client.id);
-      detail.append(node("summary", "", `${destinationName(lead.name)} · ${formatBytes(lead.bytes)}`),
-        definitionList("insights-service-values", services.slice(1).map((service) =>
-          [destinationName(service.name), formatBytes(service.bytes)])));
-      row.append(detail);
-    }
-    list.append(row);
+  for (const [name, bytes] of ranked) {
+    const item = node("li");
+    const main = node("div", "insights-category-row");
+    main.append(node("strong", "", destinationName(name)), node("span", "muted", formatBytes(bytes)));
+    item.append(main);
+    list.append(item);
   }
   container.replaceChildren(list);
 }
 
-export function renderInsights({ report, loading, failed, onSelectClient, scope }) {
+export function renderInsights({ report, loading, failed, onSelectClient }) {
   const status = byId("insights-status");
   const clients = report?.insights.filter((client) => client.observed_minutes || client.video.bytes || client.messaging.bytes) ?? [];
   status.hidden = !failed && clients.length > 0;
   status.textContent = text(failed ? "insightsFailed" : loading ? "loading" : "noData");
   byId("insights-content").hidden = !clients.length;
   if (!clients.length) return;
-
-  const chooseClient = clients.length > 1 ? onSelectClient : null;
-  byId("insights-timezone").textContent = `${text("insightsTimezone")} · ${report.timezone}`;
-  for (const option of hourMetric.options) {
-    if (option.value.startsWith("video_")) option.disabled = !report.hosts_enabled;
-  }
-  if (hourMetric.selectedOptions[0]?.disabled) hourMetric.value = "sustained";
-  hourMetric.onchange = () => renderHours(clients);
-  renderFindings(clients, chooseClient);
-  renderRest(clients, chooseClient);
-  renderReview(report, clients, scope);
-  renderHours(clients);
-
+  const select = clients.length > 1 ? onSelectClient : null;
+  renderSleep(clients, select, report.outages_excluded);
+  renderHighlights(clients, select);
+  renderProfiles(clients, select);
+  byId("insights-timezone").textContent = report.timezone;
   byId("insights-categories").hidden = !report.hosts_enabled;
-  byId("insights-hosts-disabled").hidden = report.hosts_enabled;
   if (report.hosts_enabled) {
-    renderCategory(byId("insights-video"), clients, "video", chooseClient);
-    renderCategory(byId("insights-messaging"), clients, "messaging", chooseClient);
+    renderTop(byId("insights-video"), clients, "video");
+    renderTop(byId("insights-messaging"), clients, "messaging");
   }
 }
