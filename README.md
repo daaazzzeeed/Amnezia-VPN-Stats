@@ -4,7 +4,7 @@ Lightweight Python service and web dashboard for monitoring AmneziaWG on a Linux
 
 ## Dashboard
 
-- Switch between Overview, Clients, Destinations, and Diagnostics. The client and time range are in the toolbar on every view. Table sorting and the destination search sit above their results.
+- Switch between Overview, Clients, Activity Patterns, Destinations, and Diagnostics. The client and time range are in the toolbar on every view. Table sorting and the destination search sit above their results.
 - Your browser remembers the client, time range, search, sorting, and chart options after a reload. Each view also has its own URL fragment, so browser Back and Forward work between views.
 - Rank the top 10 clients by total, incoming, or outgoing traffic. Each row shows both directions and the client's share of total AWG traffic in the selected period. Selecting a client opens its report.
 - Plot all clients together or drill down into one client's traffic. Incoming and outgoing traffic have separate positive scales. The trend line is a weighted moving average over observed intervals.
@@ -13,6 +13,12 @@ Lightweight Python service and web dashboard for monitoring AmneziaWG on a Linux
 - Search destinations by service, hostname, or IP and rank them by bytes or active time. Select a destination to plot it on the timeline.
 - Check sampling, peak minute rates, new flows, and how destination names were identified. Choose English or Russian in the sidebar.
 - On phones, rankings display as cards with both traffic directions, totals, and shares visible at once.
+
+### Activity patterns
+
+Compare clients by VPN traffic, night activity, and traffic to recognized video and messaging services. Select a client to see its hourly profile, leading services, and busiest day. The view uses the browser's time zone and counts 00:00–05:59 as night. The highlights include the quietest client with observed data and the client with the most video traffic at night.
+
+The morning activity estimate uses the first observed traffic between 05:00 and 13:59 after at least 90 observed quiet minutes. The estimate uses qualifying days in the selected range. A device can send background traffic at any hour. Video and messaging amounts are network traffic totals from recognized destinations, and coverage depends on the traffic the collector can identify.
 
 ## Install on a VPS
 
@@ -163,6 +169,7 @@ For manual operation on the VPS, run `python3 main.py --config settings.json`. U
 | `vpn_stats/services.py`, `vpn_stats/data/` | Apply and maintain domain and service network rules |
 | `vpn_stats/storage.py` | SQLite schema, writes, and retention |
 | `vpn_stats/reports.py`, `vpn_stats/destination_report.py`, `vpn_stats/periods.py` | Time ranges, chart data, and rankings |
+| `vpn_stats/insights.py` | Client activity patterns and service categories |
 | `dashboard/` | Interface, charts, rankings, and translations |
 | `deploy.sh`, `deploy/` | Installation, systemd units, and public HTTPS |
 

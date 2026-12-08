@@ -593,6 +593,156 @@ td:first-child {
   color: var(--muted);
   line-height: 1.4;
 }
+.insights-content {
+  display: grid;
+  gap: 14px;
+}
+.insights-facts, .insights-categories {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px;
+}
+.insights-facts:empty {
+  display: none;
+}
+.insights-fact strong {
+  margin: 8px 0 4px;
+  font-size: clamp(1.05rem, 2vw, 1.38rem);
+  overflow-wrap: anywhere;
+}
+.insights-fact small, .insights-method p {
+  line-height: 1.45;
+}
+.insights-hour-profiles {
+  padding: 3px var(--panel-padding) 13px;
+}
+.insights-hour-scale, .insights-profile-heading, .insights-category-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+.insights-hour-scale {
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
+}
+.insights-profile {
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+}
+.insights-profile summary, .insights-method summary, .insights-services summary {
+  cursor: pointer;
+}
+.insights-profile-heading {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: calc(100% - 1.2em);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.insights-profile-heading > span {
+  font-size: .78rem;
+}
+.insights-hour-strip {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  gap: 2px;
+  margin-top: 6px;
+}
+.insights-hour {
+  position: relative;
+  min-height: 17px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #232d40;
+}
+.insights-hour::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  opacity: var(--intensity, 0);
+}
+.insights-hour.unobserved {
+  background: repeating-linear-gradient(135deg, #1d2738 0 2px, #121a27 2px 4px);
+}
+.insights-profile-stats, .insights-hour-values, .insights-service-values {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0 0;
+  font-size: .8rem;
+  font-variant-numeric: tabular-nums;
+}
+.insights-profile-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+}
+.insights-hour-values {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 90px), 1fr));
+}
+.insights-profile-stats > div, .insights-hour-values > div {
+  border-radius: 6px;
+  padding: 7px;
+  background: var(--control);
+}
+.insights-content dt {
+  color: var(--muted);
+}
+.insights-content dd {
+  margin: 3px 0 0;
+}
+.insights-categories {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: start;
+}
+.insights-category-note {
+  grid-column: 1 / -1;
+  font-size: .81rem;
+}
+.insights-categories-list {
+  padding: 0 var(--panel-padding) 14px;
+  font-size: .875rem;
+}
+.insights-service-ranking {
+  margin: 0;
+  padding-inline-start: 1.15rem;
+}
+.insights-service-ranking > li {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.insights-service-ranking > li::marker {
+  color: var(--muted);
+}
+.insights-category-amount {
+  display: grid;
+  gap: 2px;
+  flex-shrink: 0;
+  text-align: right;
+}
+.insights-category-amount small {
+  color: var(--muted);
+}
+.insights-services summary {
+  color: var(--muted);
+  font-size: .78rem;
+}
+.insights-service-values > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.insights-method {
+  padding: 12px var(--panel-padding);
+  color: var(--muted);
+  font-size: .85rem;
+}
+.insights-method p {
+  margin-top: 8px;
+}
 dialog {
   width: min(430px, calc(100% - 28px));
   padding: 22px;
@@ -697,7 +847,7 @@ dialog::backdrop {
   }
   .section-nav {
     grid-area: 2 / 1 / 3 / 3;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, auto);
     align-items: stretch;
     gap: 2px;
   }
@@ -708,7 +858,7 @@ dialog::backdrop {
     border: 0;
     border-bottom: 2px solid transparent;
     border-radius: 7px 7px 0 0;
-    font-size: clamp(.72rem, 2.95vw, .875rem);
+    font-size: clamp(.65rem, 2.55vw, .875rem);
     text-align: center;
   }
   .section-nav a[aria-current="page"] {
@@ -739,7 +889,7 @@ dialog::backdrop {
   :root {
     --panel-padding: 12px;
   }
-  .metrics {
+  .metrics, .insights-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }

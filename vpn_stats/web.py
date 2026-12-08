@@ -9,12 +9,14 @@ from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 from .auth import LoginAttempts, SESSION_SECONDS, valid_new_password
 from .destination_report import ranking_options
+from .insights import insights_report, report_timezone
 from .periods import time_range
 from .reports import traffic_report
 
 DASHBOARD = Path(__file__).resolve().parents[1] / "dashboard"
 CONTENT_TYPES = {".css": "text/css", ".js": "text/javascript"}
 PAGES = {"/": "index.html", "/login": "auth.html", "/account": "auth.html"}
+REPORT_PATHS = ("/api/traffic", "/api/insights")
 AUTH_ACTIONS = ("/login", "/account/password", "/logout")
 MAX_FORM_BYTES = 16384
 
@@ -79,7 +81,7 @@ def handler_for(args, state, observed_names, auth=None):
             if asset.parent == DASHBOARD and asset.suffix in CONTENT_TYPES and asset.is_file():
                 self.send_body(asset.read_bytes(), CONTENT_TYPES[asset.suffix])
                 return
-            if path not in pages and path != "/api/traffic":
+            if path not in pages and path not in REPORT_PATHS:
                 self.send_error(404)
                 return
 
@@ -87,12 +89,12 @@ def handler_for(args, state, observed_names, auth=None):
             if path == "/login" and signed_in:
                 self.redirect("./")
             elif path != "/login" and not signed_in:
-                if path == "/api/traffic":
+                if path in REPORT_PATHS:
                     self.send_json({"error": "signInRequired"}, 401)
                 else:
                     self.redirect("login")
-            elif path == "/api/traffic":
-                self.send_traffic(url.query)
+            elif path in REPORT_PATHS:
+                self.send_report(path, url.query)
             else:
                 self.send_body((DASHBOARD / pages[path]).read_bytes(), "text/html")
 
@@ -163,20 +165,27 @@ def handler_for(args, state, observed_names, auth=None):
             finally:
                 attempts.workers.release()
 
-        def send_traffic(self, query):
+        def send_report(self, path, query):
             params = {key: values[0] for key, values in parse_qs(query, keep_blank_values=True).items()}
+            client = params.get("client", "")
             try:
                 start, end, step = time_range(params, int(time.time()))
-                options = ranking_options(params)
-                chart_focus = params.get("destination", "").strip()
-                if len(chart_focus) > 253:
-                    raise ValueError("Invalid chart destination")
+                if path == "/api/insights":
+                    zone = report_timezone(params.get("tz", "UTC"))
+                else:
+                    options = ranking_options(params)
+                    chart_focus = params.get("destination", "").strip()
+                    if len(chart_focus) > 253:
+                        raise ValueError("Invalid chart destination")
             except ValueError as error:
                 self.send_error(400, str(error))
                 return
-            report = traffic_report(args.db, start, end, step, params.get("client", ""), options, chart_focus)
+            if path == "/api/insights":
+                report = insights_report(args.db, start, end, client, zone, args.hosts)
+            else:
+                report = traffic_report(args.db, start, end, step, client, options, chart_focus)
+                report["capture"] = observed_names.snapshot() if observed_names else {"state": "disabled"}
             report.update(state, hosts_enabled=args.hosts, auth_enabled=bool(auth), sample_interval=args.interval)
-            report["capture"] = observed_names.snapshot() if observed_names else {"state": "disabled"}
             self.send_json(report)
 
         def redirect(self, location):

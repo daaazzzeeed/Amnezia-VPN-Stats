@@ -2,6 +2,7 @@ import { TrafficChart } from "./chart.js";
 import { renderDiagnostics } from "./diagnostics.js";
 import { byId } from "./dom.js";
 import { loadFilters, saveFilters } from "./filters.js";
+import { renderInsights } from "./insights.js";
 import { clientName, formatBytes, formatClock, formatDuration, preferredLanguage, setLanguage, text } from "./language.js";
 import { renderClientFilter, renderClientRanking, renderDestinations } from "./rankings.js";
 import { periodPicker } from "./range.js";
@@ -9,6 +10,7 @@ import { periodPicker } from "./range.js";
 const sectionTitles = {
   overview: "overview",
   clients: "clients",
+  insights: "insights",
   destinations: "topHosts",
   diagnostics: "diagnostics",
 };
@@ -27,6 +29,7 @@ let failed = false;
 let pendingRequest;
 let searchTimeout;
 let lastRefresh = 0;
+let lastInsightsQuery = "";
 
 function changeFilters(values) {
   Object.assign(filters, values);
@@ -36,7 +39,7 @@ function changeFilters(values) {
 function renderNotice() {
   const notice = byId("notice");
   const errors = [report?.status.message, report?.host_error].filter(Boolean);
-  const message = failed ? text("retry") : errors.map(text).join(" ");
+  const message = failed && section !== "insights" ? text("retry") : errors.map(text).join(" ");
   notice.textContent = message;
   notice.hidden = !message;
 }
@@ -75,11 +78,13 @@ function renderOverview(client) {
 }
 
 function renderPage() {
+  const insights = section === "insights";
   const client = report?.clients.find((entry) => entry.id === filters.client);
   renderHeading(client);
   renderNotice();
-  byId("report-loading").hidden = Boolean(report) || failed;
-  for (const panel of panels) panel.hidden = !report || panel.dataset.view !== section;
+  byId("report-loading").hidden = insights || Boolean(report) || failed;
+  for (const panel of panels) panel.hidden = panel.dataset.view !== section || (!report && !insights);
+  if (insights) renderInsights({ report, loading: !report && !failed, failed, onSelectClient: selectClient });
   if (!report) {
     clientFilter.options[0].textContent = text(filters.client ? "loading" : "allClients");
     return;
@@ -96,15 +101,21 @@ function renderPage() {
   if (section === "overview") renderOverview(client);
   else if (section === "clients") renderClientRanking(report, filters.clientSort, filters.client);
   else if (section === "destinations") renderDestinations(report, filters);
-  else {
+  else if (section === "diagnostics") {
     const { download, upload } = trafficTotals(report.series);
     renderDiagnostics(report, download, upload);
   }
 }
 
 function showSection(moveFocus = false) {
+  const previous = section;
   const requestedSection = location.hash.slice(1);
   section = Object.hasOwn(sectionTitles, requestedSection) ? requestedSection : "overview";
+  const reportChanged = previous && (previous === "insights") !== (section === "insights");
+  if (reportChanged) {
+    report = null;
+    failed = false;
+  }
   accountLink.href = "account" + location.hash;
   for (const link of navigation) {
     if (link.dataset.section === section) link.setAttribute("aria-current", "page");
@@ -112,6 +123,7 @@ function showSection(moveFocus = false) {
   }
   chart.clearTooltip();
   renderPage();
+  if (reportChanged) refresh();
   if (moveFocus) {
     window.scrollTo(0, 0);
     byId("page-title").focus({ preventScroll: true });
@@ -126,31 +138,34 @@ async function refresh() {
   pendingRequest = request;
   const timeout = setTimeout(() => request.abort(), 20000);
   const range = filters.period === "custom" ? filters.custom : { period: filters.period };
+  const insights = section === "insights";
   const search = filters.search;
-  const query = new URLSearchParams({
-    ...range,
-    client: filters.client,
-    search,
-    sort: filters.sort,
-    page: filters.page,
-    destination: filters.chartFocus,
-  });
+  const options = insights ? { tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" } : {
+    search, sort: filters.sort, page: filters.page, destination: filters.chartFocus,
+  };
+  const query = new URLSearchParams({ ...range, client: filters.client, ...options }).toString();
+  if (insights && query !== lastInsightsQuery) {
+    lastInsightsQuery = query;
+    report = null;
+    failed = false;
+    renderPage();
+  }
   try {
-    const response = await fetch(`api/traffic?${query}`, { signal: request.signal });
+    const response = await fetch(`api/${insights ? "insights" : "traffic"}?${query}`, { signal: request.signal });
     if (response.status === 401) {
       location.replace("login" + location.hash);
       return;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const latest = await response.json();
-    if (pendingRequest !== request || filters.search !== search) return;
+    if (pendingRequest !== request || (!insights && filters.search !== search)) return;
     if (filters.client && latest.status.ok && !latest.clients.some((client) => client.id === filters.client)) {
       changeFilters({ client: "", chartFocus: "", page: 1 });
       refresh();
       return;
     }
     report = latest;
-    if (filters.page !== report.ranking.page) changeFilters({ page: report.ranking.page });
+    if (!insights && filters.page !== report.ranking.page) changeFilters({ page: report.ranking.page });
     failed = false;
     renderPage();
   } catch (error) {
@@ -244,6 +259,7 @@ showSection();
 refresh();
 setInterval(() => {
   if (pendingRequest || document.hidden) return;
-  if (report && report.end - report.start >= 7 * 86400 && Date.now() - lastRefresh < 60000) return;
+  const slowRefresh = section === "insights" || (report && report.end - report.start >= 7 * 86400);
+  if (slowRefresh && !failed && Date.now() - lastRefresh < 60000) return;
   refresh();
 }, 15000);
