@@ -5,10 +5,12 @@ import time
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from threading import BoundedSemaphore
 from urllib.parse import parse_qs, parse_qsl, urlsplit
 
 from .auth import LoginAttempts, SESSION_SECONDS, valid_new_password
 from .destination_report import ranking_options
+from .gemini import configured_model, review_rest
 from .insights import insights_report, report_timezone
 from .periods import time_range
 from .reports import traffic_report
@@ -17,12 +19,14 @@ DASHBOARD = Path(__file__).resolve().parents[1] / "dashboard"
 CONTENT_TYPES = {".css": "text/css", ".js": "text/javascript"}
 PAGES = {"/": "index.html", "/login": "auth.html", "/account": "auth.html"}
 REPORT_PATHS = ("/api/traffic", "/api/insights")
-AUTH_ACTIONS = ("/login", "/account/password", "/logout")
+AUTH_ACTIONS = ("/login", "/account/password", "/logout", "/api/rest-review")
 MAX_FORM_BYTES = 16384
 
 
 def handler_for(args, state, observed_names, auth=None):
     attempts = LoginAttempts()
+    review_worker = BoundedSemaphore()
+    model = configured_model() if auth else ""
     pages = PAGES if auth else {"/": PAGES["/"]}
 
     class DashboardHandler(BaseHTTPRequestHandler):
@@ -123,6 +127,9 @@ def handler_for(args, state, observed_names, auth=None):
             except ValueError:
                 self.send_json({"error": "requestRejected"}, 400)
                 return
+            if path == "/api/rest-review":
+                self.send_rest_review(form)
+                return
             password = form.get("password", "")
             if path == "/login":
                 self.authenticate(lambda: auth.login(password), "wrongPassword")
@@ -182,11 +189,36 @@ def handler_for(args, state, observed_names, auth=None):
                 return
             if path == "/api/insights":
                 report = insights_report(args.db, start, end, client, zone, args.hosts)
+                report["gemini_enabled"] = bool(model)
             else:
                 report = traffic_report(args.db, start, end, step, client, options, chart_focus)
                 report["capture"] = observed_names.snapshot() if observed_names else {"state": "disabled"}
             report.update(state, hosts_enabled=args.hosts, auth_enabled=bool(auth), sample_interval=args.interval)
             self.send_json(report)
+
+        def send_rest_review(self, form):
+            if not model:
+                self.send_json({"error": "insightsAiUnavailable"}, 503)
+                return
+            try:
+                start, end, _ = time_range(form, int(time.time()))
+                zone = report_timezone(form.get("tz", "UTC"))
+                client = form.get("client", "")
+                if not client or len(client) > 253:
+                    raise ValueError("Select a client")
+            except ValueError:
+                self.send_json({"error": "requestRejected"}, 400)
+                return
+            if not review_worker.acquire(blocking=False):
+                self.send_json({"error": "insightsAiBusy"}, 429)
+                return
+            try:
+                self.send_json(review_rest(args.db, start, end, client, zone, model))
+            except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+                logging.warning("Gemini rest review failed (%s)", type(error).__name__)
+                self.send_json({"error": "insightsAiUnavailable"}, 503)
+            finally:
+                review_worker.release()
 
         def redirect(self, location):
             self.send_body(b"", "text/plain", 303, (("Location", location),))

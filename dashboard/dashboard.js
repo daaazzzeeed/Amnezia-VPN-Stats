@@ -84,7 +84,7 @@ function renderPage() {
   renderNotice();
   byId("report-loading").hidden = insights || Boolean(report) || failed;
   for (const panel of panels) panel.hidden = panel.dataset.view !== section || (!report && !insights);
-  if (insights) renderInsights({ report, loading: !report && !failed, failed, onSelectClient: selectClient });
+  if (insights) renderInsights({ report, loading: !report && !failed, failed, onSelectClient: selectClient, scope: lastInsightsQuery });
   if (!report) {
     clientFilter.options[0].textContent = text(filters.client ? "loading" : "allClients");
     return;

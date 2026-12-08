@@ -8,6 +8,7 @@ Type=exec
 StateDirectory=amnezia-vpn-stats
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/amnezia-vpn-stats
+EnvironmentFile=-/etc/amnezia-vpn-stats/.env
 ExecStart=/usr/bin/python3 -B /opt/amnezia-vpn-stats/current/main.py --config /etc/amnezia-vpn-stats/settings.json
 Restart=on-failure
 RestartSec=5s

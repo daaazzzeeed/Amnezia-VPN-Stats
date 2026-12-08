@@ -164,6 +164,19 @@
     <div data-view="insights" hidden>
       <p class="view-loading" id="insights-status" role="status" hidden></p>
       <div class="insights-content" id="insights-content" hidden>
+        <section class="panel" aria-labelledby="insights-rest-title">
+          <header class="panel-header">
+            <div>
+              <h2 id="insights-rest-title" data-text="insightsRest"></h2>
+              <p data-text="insightsRestSubtitle"></p>
+            </div>
+          </header>
+          <div class="rest-grid" id="insights-rest-rows"></div>
+          <div class="rest-review" id="insights-review" hidden>
+            <button type="button" class="control" id="insights-review-button" data-text="insightsAiReview" hidden></button>
+            <div id="insights-review-result" aria-live="polite"></div>
+          </div>
+        </section>
         <div class="insights-facts" id="insights-facts" role="region" data-label="insightsFindings"></div>
         <section class="panel" aria-labelledby="insights-hours-title">
           <header class="panel-header chart-heading">
@@ -174,11 +187,10 @@
             <label class="filter-field">
               <span data-text="insightsMeasure"></span>
               <select id="insights-hour-metric" class="control">
-                <option value="active" data-text="activity"></option>
+                <option value="sustained" data-text="insightsSustained"></option>
                 <option value="download" data-text="download"></option>
                 <option value="upload" data-text="upload"></option>
                 <option value="video_bytes" data-text="insightsVideoBytes"></option>
-                <option value="video_active" data-text="insightsVideoActivity"></option>
               </select>
             </label>
           </header>
@@ -187,7 +199,6 @@
             <div id="insights-profiles"></div>
           </div>
           <p class="panel-note" data-text="insightsHourNote"></p>
-          <p class="panel-note" id="insights-day-coverage" data-text="insightsDayCoverage" hidden></p>
         </section>
         <div class="insights-categories" id="insights-categories">
           <section class="panel" aria-labelledby="insights-video-title">
@@ -204,8 +215,7 @@
         <details class="panel insights-method">
           <summary data-text="insightsMethod"></summary>
           <p data-text="insightsTrafficNote"></p>
-          <p data-text="insightsFirstNote"></p>
-          <p data-text="insightsResumeNote"></p>
+          <p data-text="insightsRestMethod"></p>
         </details>
       </div>
     </div>

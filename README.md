@@ -16,9 +16,11 @@ Lightweight Python service and web dashboard for monitoring AmneziaWG on a Linux
 
 ### Activity patterns
 
-Compare clients by VPN traffic, night activity, and traffic to recognized video and messaging services. Select a client to see its hourly profile, leading services, and busiest day. The view uses the browser's time zone and counts 00:00–05:59 as night. The highlights include the quietest client with observed data and the client with the most video traffic at night.
+The hourly view shows the share of samples in sustained traffic bursts. Switch to a volume view to see isolated transfers. Video and messenger rankings use traffic totals for recognized destinations, including background transfers.
 
-The morning activity estimate uses the first observed traffic between 05:00 and 13:59 after at least 90 observed quiet minutes. The estimate uses qualifying days in the selected range. A device can send background traffic at any hour. Video and messaging amounts are network traffic totals from recognized destinations, and coverage depends on the traffic the collector can identify.
+Overnight pauses look for drops lasting 3–14 hours between sustained traffic in the evening and the following morning. The analysis uses 15-minute bins, adjusts to the client's background level and requires coverage across the pause. The client card shows median boundaries in the browser's time zone and the number of nights they came from. A sustained transfer can also affect the estimate. The separately displayed nighttime video volume covers 00:00–05:59.
+
+On a password-protected installation, Gemini can review pauses for one client on demand. Set `GEMINI_API_KEY` and, optionally, `GEMINI_MODEL` in `/etc/amnezia-vpn-stats/.env`, keep the file readable only by root, and restart `amnezia-vpn-stats`. Gemini gets relative traffic levels and candidate interval offsets for up to seven nights. The monitor validates the chosen candidates locally. The dashboard computes overnight pauses locally on every report.
 
 ## Install on a VPS
 
@@ -170,6 +172,7 @@ For manual operation on the VPS, run `python3 main.py --config settings.json`. U
 | `vpn_stats/storage.py` | SQLite schema, writes, and retention |
 | `vpn_stats/reports.py`, `vpn_stats/destination_report.py`, `vpn_stats/periods.py` | Time ranges, chart data, and rankings |
 | `vpn_stats/insights.py` | Client activity patterns and service categories |
+| `vpn_stats/routine.py`, `vpn_stats/gemini.py` | Overnight pause detection and optional model review |
 | `dashboard/` | Interface, charts, rankings, and translations |
 | `deploy.sh`, `deploy/` | Installation, systemd units, and public HTTPS |
 
