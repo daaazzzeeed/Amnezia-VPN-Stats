@@ -200,8 +200,23 @@
       "githubassets.com",
       "githubusercontent.com"
     ],
+    "GitHub Copilot": [
+      "githubcopilot.com",
+      "copilot-proxy.githubusercontent.com",
+      "copilot-telemetry.githubusercontent.com",
+      "copilot-reports.github.com"
+    ],
     "GitLab": [
       "gitlab.com"
+    ],
+    "Docker Hub": [
+      "hub.docker.com",
+      "auth.docker.io",
+      "registry-1.docker.io",
+      "production.cloudfront.docker.com"
+    ],
+    "Medium": [
+      "medium.com"
     ],
     "Steam": [
       "steampowered.com",

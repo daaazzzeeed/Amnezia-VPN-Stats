@@ -42,8 +42,10 @@ def initialize(path):
                 PRIMARY KEY (peer, minute, host, hostname, source)
             );
             CREATE INDEX IF NOT EXISTS destination_minutes_time ON destination_minutes(minute);
-            CREATE INDEX IF NOT EXISTS destination_names_by_peer ON destination_minutes(peer, host, minute)
+            CREATE INDEX IF NOT EXISTS destination_proof_by_peer
+            ON destination_minutes(peer, host, minute, hostname, source)
             WHERE hostname != '' AND source IN ('tls', 'quic', 'http');
+            DROP INDEX IF EXISTS destination_names_by_peer;
             CREATE TABLE IF NOT EXISTS destination_names (
                 host TEXT PRIMARY KEY, hostname TEXT NOT NULL,
                 service TEXT NOT NULL, expires INTEGER NOT NULL

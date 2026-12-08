@@ -63,12 +63,13 @@ def prepare_destinations(db, where, filters):
             FROM traffic LEFT JOIN destination_names AS cache ON cache.host = traffic.host
         ), unnamed AS (
             SELECT DISTINCT peer, minute, host, ptr FROM samples
-            WHERE hostname = '' AND network_for(host) = ''
-              AND (ptr = '' OR is_shared(service_for(ptr)))
+            WHERE hostname = '' AND (ptr = '' OR is_shared(service_for(ptr)))
+              AND (network_for(host) = '' OR is_shared(network_for(host)))
         ), related AS (
             SELECT unnamed.peer, unnamed.minute, unnamed.host, MAX(proof.hostname) AS hostname
             FROM unnamed
-            JOIN destination_minutes AS proof ON proof.peer = unnamed.peer AND proof.host = unnamed.host
+            JOIN destination_minutes AS proof INDEXED BY destination_proof_by_peer
+                ON proof.peer = unnamed.peer AND proof.host = unnamed.host
                 AND proof.minute BETWEEN unnamed.minute - ? AND unnamed.minute + ?
             WHERE proof.hostname != '' AND proof.source IN ('tls', 'quic', 'http')
               AND identity_for(proof.hostname) != ''
@@ -103,8 +104,7 @@ def prepare_destinations(db, where, filters):
 
 def destination_page(db, options, destination_count):
     search, sort, requested_page = options
-    query = ""
-    grouping = ""
+    condition = ""
     entries = destination_count
     if search:
         terms = search_terms(search)
@@ -113,30 +113,31 @@ def destination_page(db, options, destination_count):
             lambda name, hostname, host: matches_destination(name, hostname, host, *terms),
             deterministic=True,
         )
-        query = """
-            WITH matching AS (
-                SELECT DISTINCT name FROM report_destinations
-                WHERE matches_destination(name, hostname, host)
-            )
-        """
-        entries = db.execute(query + "SELECT COUNT(*) FROM matching").fetchone()[0]
-        grouping = "WHERE name IN (SELECT name FROM matching)"
+        db.execute("""
+            CREATE TEMP TABLE matching_destinations AS
+            SELECT DISTINCT name FROM report_destinations
+            WHERE matches_destination(name, hostname, host)
+        """)
+        entries = db.execute("SELECT COUNT(*) FROM matching_destinations").fetchone()[0]
+        condition = "WHERE name IN (SELECT name FROM matching_destinations)"
 
     pages = (entries + PAGE_SIZE - 1) // PAGE_SIZE
     page = min(requested_page, max(1, pages))
-    rows = db.execute(query + f"""
-        SELECT name, SUM(download) AS download, SUM(upload) AS upload,
-            SUM(legacy) AS legacy, SUM(bytes) AS bytes, SUM(active) AS active,
-            MAX(hostname) AS hostname, SUM(flows) AS flows,
-            GROUP_CONCAT(DISTINCT source) AS sources
-        FROM (
-            SELECT name, SUM(download) AS download, SUM(upload) AS upload,
-                SUM(legacy) AS legacy, SUM(bytes) AS bytes, MIN(60, SUM(active)) AS active,
-                MAX(hostname) AS hostname, SUM(flows) AS flows,
-                GROUP_CONCAT(DISTINCT source) AS source
-            FROM report_destinations {grouping} GROUP BY peer, minute, name
+    order = f"{sort} DESC, bytes DESC, name"
+    limit = "LIMIT ? OFFSET ?"
+    select_page = f"ORDER BY {order} {limit}" if sort != "active" else ""
+    rows = db.execute(f"""
+        WITH selected AS (
+            SELECT * FROM destination_totals {condition} {select_page}
+        ), activity AS (
+            SELECT name, SUM(active) AS active FROM (
+                SELECT name, MIN(60, SUM(active)) AS active
+                FROM report_destinations WHERE name IN (SELECT name FROM selected)
+                GROUP BY name, peer, minute
+            ) GROUP BY name
         )
-        GROUP BY name ORDER BY {sort} DESC, bytes DESC, name LIMIT ? OFFSET ?
+        SELECT selected.*, activity.active FROM selected JOIN activity USING (name)
+        ORDER BY {order} {limit if sort == "active" else ""}
     """, (PAGE_SIZE, (page - 1) * PAGE_SIZE))
     rankings = []
     for row in rows:
@@ -151,15 +152,12 @@ def destination_page(db, options, destination_count):
 
 def chart_destinations(db):
     rankings = list(db.execute("""
-        WITH totals AS (
-            SELECT name, SUM(download) AS download, SUM(upload) AS upload, SUM(bytes) AS bytes
-            FROM report_destinations GROUP BY name
-        ), ranked AS (
-            SELECT *,
+        WITH ranked AS (
+            SELECT name, download, upload,
                 ROW_NUMBER() OVER (ORDER BY bytes DESC, name) AS by_total,
                 ROW_NUMBER() OVER (ORDER BY download DESC, name) AS by_download,
                 ROW_NUMBER() OVER (ORDER BY upload DESC, name) AS by_upload
-            FROM totals
+            FROM destination_totals
         )
         SELECT * FROM ranked
         WHERE by_total <= 4 OR by_download <= 4 OR by_upload <= 4
@@ -176,6 +174,13 @@ def chart_destinations(db):
 
 def host_report(db, where, filters, start, step, series, options, chart_focus):
     prepare_destinations(db, where, filters)
+    db.execute("""
+        CREATE TEMP TABLE destination_totals AS
+        SELECT name, SUM(download) AS download, SUM(upload) AS upload,
+            SUM(legacy) AS legacy, SUM(bytes) AS bytes, MAX(hostname) AS hostname,
+            SUM(flows) AS flows, GROUP_CONCAT(DISTINCT source) AS sources
+        FROM report_destinations GROUP BY name
+    """)
     if chart_focus:
         chart_groups = {direction: [chart_focus] for direction in ("both", "download", "upload")}
     else:
@@ -193,7 +198,7 @@ def host_report(db, where, filters, start, step, series, options, chart_focus):
             }
 
     totals = db.execute("""
-        SELECT COUNT(DISTINCT host) AS addresses, COUNT(DISTINCT name) AS destinations,
+        SELECT COUNT(DISTINCT host) AS addresses, (SELECT COUNT(*) FROM destination_totals) AS destinations,
             COALESCE(SUM(download), 0) AS download, COALESCE(SUM(upload), 0) AS upload,
             COALESCE(SUM(legacy), 0) AS legacy, COALESCE(SUM(flows), 0) AS flows,
             COALESCE(SUM(CASE WHEN service != '' AND NOT is_shared(service)

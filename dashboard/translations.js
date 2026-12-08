@@ -142,7 +142,7 @@ export const messages = {
   "noClientTraffic": ["За этот период у клиентов нет трафика.", "No client traffic in this time range."],
   "protocolEvidence": ["Сигнатура протокола", "Protocol signature"],
   "httpEvidence": ["HTTP Host", "HTTP Host"],
-  "networkEvidence": ["Диапазон сервиса", "Service network"],
+  "networkEvidence": ["Диапазон IP", "IP range"],
   "blizzardInfrastructure": ["Инфраструктура Blizzard", "Blizzard network"],
   "sections": ["Разделы дашборда", "Dashboard sections"],
   "overviewNav": ["Обзор", "Overview"],

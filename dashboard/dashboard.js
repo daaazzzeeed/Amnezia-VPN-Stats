@@ -26,6 +26,7 @@ let report = null;
 let failed = false;
 let pendingRequest;
 let searchTimeout;
+let lastRefresh = 0;
 
 function changeFilters(values) {
   Object.assign(filters, values);
@@ -120,9 +121,10 @@ function showSection(moveFocus = false) {
 async function refresh() {
   clearTimeout(searchTimeout);
   pendingRequest?.abort();
+  lastRefresh = Date.now();
   const request = new AbortController();
   pendingRequest = request;
-  const timeout = setTimeout(() => request.abort(), 8000);
+  const timeout = setTimeout(() => request.abort(), 20000);
   const range = filters.period === "custom" ? filters.custom : { period: filters.period };
   const search = filters.search;
   const query = new URLSearchParams({
@@ -240,4 +242,8 @@ renderPeriod(filters.period, filters.custom);
 destinationSearch.value = filters.search;
 showSection();
 refresh();
-setInterval(refresh, 15000);
+setInterval(() => {
+  if (pendingRequest || document.hidden) return;
+  if (report && report.end - report.start >= 7 * 86400 && Date.now() - lastRefresh < 60000) return;
+  refresh();
+}, 15000);

@@ -9,6 +9,7 @@ Lightweight Python service and web dashboard for monitoring AmneziaWG on a Linux
 - Rank the top 10 clients by total, incoming, or outgoing traffic. Each row shows both directions and the client's share of total AWG traffic in the selected period. Selecting a client opens its report.
 - Plot all clients together or drill down into one client's traffic. Incoming and outgoing traffic have separate positive scales. The trend line is a weighted moving average over observed intervals.
 - Select a preset from 15 minutes to 7 days, enter a rolling duration, or choose a start and end time.
+- Reports covering a week or longer refresh about once a minute while the dashboard is visible.
 - Search destinations by service, hostname, or IP and rank them by bytes or active time. Select a destination to plot it on the timeline.
 - Check sampling, peak minute rates, new flows, and how destination names were identified. Choose English or Russian in the sidebar.
 - On phones, rankings display as cards with both traffic directions, totals, and shares visible at once.
@@ -116,7 +117,9 @@ With a Docker installation, you can use `conntrack` from the host by setting `"c
 
 Set `"resolve_hostnames": true` to look up reverse DNS records for destination IPs. With `"capture_metadata": true`, the collector also observes DNS requests and matching responses on the AWG interface, as well as visible server names from TCP TLS and QUIC v1/v2 Initial handshakes. Install `tcpdump`, `python3-dpkt` and `python3-cryptography` on Debian or Ubuntu to use this option. Packet data is inspected in memory. The database stores hostnames, their source and aggregate byte counts.
 
-The collector looks for TLS and QUIC server names, plain HTTP Host, and the WhatsApp Noise handshake. It also matches a client's observed DNS replies, including HTTPS/SVCB address hints, to new connections. Reverse DNS and dedicated service networks provide fallback names. A transient reverse DNS error is retried sooner than a confirmed missing PTR record.
+The collector looks for TLS and QUIC server names, plain HTTP Host, and the WhatsApp Noise handshake. It also matches a client's observed DNS replies, including HTTPS/SVCB address hints, to new connections. Reverse DNS and known IP ranges provide fallback names. A transient reverse DNS error is retried sooner than a confirmed missing PTR record.
+
+The monitor looks up IP ranges locally in `vpn_stats/data/networks.json`. The routing gist supplied candidates for the list. The file uses selected Google service ranges outside the published Cloud ranges, plus verified routes for Meta and X. Google and Meta IP matches identify shared infrastructure. A hostname can identify the specific application, such as YouTube, WhatsApp, or Instagram. [Routing gist](https://gist.github.com/iamwildtuna/7772b7c84a11bf6e1385f23096a73a15), [Google service ranges](https://www.gstatic.com/ipranges/goog.json), [Google Cloud ranges](https://www.gstatic.com/ipranges/cloud.json), [Meta routes](https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS32934), [X routes](https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS13414).
 
 The report checks nearby connections for traffic with a bare IP or a shared infrastructure PTR. It uses TLS, QUIC, or HTTP evidence for the same client and IP from up to 15 minutes before or 3 minutes after the sample. It requires agreement across the window and either a matching name within one minute or observations in two distinct minutes. To refine a shared PTR, the application must belong to that provider. These estimates are marked **Related connections**.
 
