@@ -78,19 +78,18 @@ class ObservedNames:
             observed = self.flows.get(key)
             if observed and max(first_seen - interval, now - FLOW_NAME_TTL) <= observed.timestamp:
                 bound = observed.hostname, observed.source
-            if now - first_seen <= 2 * interval:
+            if bound[1] in ("", "dns") and now - first_seen <= 2 * interval:
                 names = self.addresses.get((key.client, key.host), {})
                 candidates = [
                     name for name, (seen, expires) in names.items()
                     if seen <= first_seen + interval and expires >= first_seen - interval
                 ]
                 groups = {service_name(name) or name for name in candidates}
-                if bound[1] in ("", "dns"):
-                    if len(groups) == 1:
-                        bound = (candidates[-1], "dns")
-                    elif len(groups) > 1:
-                        bound = ("", "")
-                        self.bound_flows.pop(bound_key, None)
+                if len(groups) == 1:
+                    bound = (candidates[-1], "dns")
+                elif len(groups) > 1:
+                    bound = ("", "")
+                    self.bound_flows.pop(bound_key, None)
             if bound[1]:
                 remember_recent(self.bound_flows, bound_key, bound, NAME_LIMIT)
             return bound

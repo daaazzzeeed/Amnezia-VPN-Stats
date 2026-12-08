@@ -51,18 +51,20 @@ def prepare_destinations(db, where, filters):
     db.create_function("can_refine_ptr", 2, can_refine_ptr, deterministic=True)
     db.execute(f"""
         CREATE TEMP TABLE report_destinations AS
-        WITH samples AS (
+        WITH traffic AS (
             SELECT peer, minute, host, '' AS hostname, '' AS source,
                 0 AS download, 0 AS upload, bytes AS legacy, active, 0 AS flows
             FROM host_minutes WHERE {where}
             UNION ALL
             SELECT peer, minute, host, hostname, source, download, upload, 0, active, flows
             FROM destination_minutes WHERE {where}
+        ), samples AS (
+            SELECT traffic.*, COALESCE(cache.hostname, '') AS ptr
+            FROM traffic LEFT JOIN destination_names AS cache ON cache.host = traffic.host
         ), unnamed AS (
-            SELECT DISTINCT samples.peer, samples.minute, samples.host, COALESCE(cache.hostname, '') AS ptr
-            FROM samples LEFT JOIN destination_names AS cache ON cache.host = samples.host
-            WHERE samples.hostname = '' AND network_for(samples.host) = ''
-              AND (COALESCE(cache.hostname, '') = '' OR is_shared(service_for(COALESCE(cache.hostname, ''))))
+            SELECT DISTINCT peer, minute, host, ptr FROM samples
+            WHERE hostname = '' AND network_for(host) = ''
+              AND (ptr = '' OR is_shared(service_for(ptr)))
         ), related AS (
             SELECT unnamed.peer, unnamed.minute, unnamed.host, MAX(proof.hostname) AS hostname
             FROM unnamed
@@ -76,13 +78,12 @@ def prepare_destinations(db, where, filters):
                 AND (COUNT(DISTINCT proof.minute) >= 2 OR MIN(ABS(proof.minute - unnamed.minute)) <= ?)
         ), named AS (
             SELECT samples.peer, samples.minute, samples.host, download, upload, legacy, active, flows,
-                COALESCE(NULLIF(samples.hostname, ''), related.hostname, NULLIF(cache.hostname, ''), '') AS hostname,
+                COALESCE(NULLIF(samples.hostname, ''), related.hostname, samples.ptr) AS hostname,
                 CASE WHEN samples.hostname != '' THEN source
                      WHEN related.hostname IS NOT NULL THEN 'related'
-                     WHEN cache.hostname != '' THEN 'ptr'
+                     WHEN samples.ptr != '' THEN 'ptr'
                      ELSE 'ip' END AS source
-            FROM samples LEFT JOIN destination_names AS cache ON cache.host = samples.host
-            LEFT JOIN related ON related.peer = samples.peer
+            FROM samples LEFT JOIN related ON related.peer = samples.peer
                 AND related.minute = samples.minute AND related.host = samples.host
         ), classified AS (
             SELECT *, service_for(hostname) AS domain_service,
@@ -104,20 +105,21 @@ def destination_page(db, options, destination_count):
     search, sort, requested_page = options
     query = ""
     grouping = ""
-    params = ()
     entries = destination_count
     if search:
         terms = search_terms(search)
-        placeholders = ", ".join("?" for _ in terms)
-        db.create_function("matches_destination", 3 + len(terms), matches_destination, deterministic=True)
-        query = f"""
+        db.create_function(
+            "matches_destination", 3,
+            lambda name, hostname, host: matches_destination(name, hostname, host, *terms),
+            deterministic=True,
+        )
+        query = """
             WITH matching AS (
                 SELECT DISTINCT name FROM report_destinations
-                WHERE matches_destination(name, hostname, host, {placeholders})
+                WHERE matches_destination(name, hostname, host)
             )
         """
-        params = tuple(terms)
-        entries = db.execute(query + "SELECT COUNT(*) FROM matching", params).fetchone()[0]
+        entries = db.execute(query + "SELECT COUNT(*) FROM matching").fetchone()[0]
         grouping = "WHERE name IN (SELECT name FROM matching)"
 
     pages = (entries + PAGE_SIZE - 1) // PAGE_SIZE
@@ -135,7 +137,7 @@ def destination_page(db, options, destination_count):
             FROM report_destinations {grouping} GROUP BY peer, minute, name
         )
         GROUP BY name ORDER BY {sort} DESC, bytes DESC, name LIMIT ? OFFSET ?
-    """, (*params, PAGE_SIZE, (page - 1) * PAGE_SIZE))
+    """, (PAGE_SIZE, (page - 1) * PAGE_SIZE))
     rankings = []
     for row in rows:
         item = dict(row)

@@ -5,10 +5,10 @@ import time
 from dataclasses import dataclass, field
 from functools import partial
 
-from .awg import awg_snapshot, client_names
-from .conntrack import MissingFlowCounters, read_flows, traffic_by_host
+from .sources import (
+    ContainerNetwork, MissingFlowCounters, awg_snapshot, client_names, read_flows, traffic_by_host, vpn_output,
+)
 from .storage import database, delete_old_history, save_host_traffic, save_peers, save_traffic
-from .system_tools import ContainerNetwork, vpn_output
 
 POLL_ERRORS = (OSError, ValueError, sqlite3.Error, subprocess.SubprocessError)
 
@@ -57,16 +57,16 @@ def collect_hosts(run, container_network, args, peers, previous, state, observed
             run = container_network.runner()
         flows = read_flows(run, args.conntrack_bin, addresses)
         current = Snapshot(int(time.time()), flows)
-        if valid_interval(previous, current, args.interval):
-            current.first_seen = {key: previous.first_seen.get(key, current.timestamp) for key in flows}
+        continuous = valid_interval(previous, current, args.interval)
+        first_seen = previous.first_seen if continuous else {}
+        current.first_seen = {key: first_seen.get(key, current.timestamp) for key in flows}
+        if continuous:
             totals = traffic_by_host(
                 previous.values, flows, observed_names, current.timestamp, current.first_seen, args.interval
             )
             if totals:
                 with database(args.db) as db:
                     save_host_traffic(db, totals, previous.timestamp, current.timestamp)
-        else:
-            current.first_seen = dict.fromkeys(flows, current.timestamp)
     except POLL_ERRORS as error:
         code = "missingCounters" if isinstance(error, MissingFlowCounters) else "hostError"
         if state["host_error"] != code:

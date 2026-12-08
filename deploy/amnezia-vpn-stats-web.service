@@ -4,12 +4,14 @@ Wants=network-online.target
 After=network-online.target amnezia-vpn-stats.service
 
 [Service]
+Type=notify
 DynamicUser=yes
 StateDirectory=amnezia-vpn-stats-web
 StateDirectoryMode=0700
+Environment=HOME=/var/lib/amnezia-vpn-stats-web
 Environment=XDG_DATA_HOME=/var/lib/amnezia-vpn-stats-web
 Environment=XDG_CONFIG_HOME=/var/lib/amnezia-vpn-stats-web
-EnvironmentFile=/etc/amnezia-vpn-stats-web/settings
+EnvironmentFile=/etc/amnezia-vpn-stats-web/.env
 ExecStart=/opt/amnezia-vpn-stats-web/bin/caddy run --config /etc/amnezia-vpn-stats-web/Caddyfile --adapter caddyfile
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE

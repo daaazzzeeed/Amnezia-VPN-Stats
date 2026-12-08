@@ -19,8 +19,6 @@ https://{$DASHBOARD_DOMAIN} {
 	handle_path /monitor/* {
 		reverse_proxy 127.0.0.1:{$DASHBOARD_PORT:8765} {
 			header_up -Authorization
-			header_up X-Amnezia-Stats-Public 1
-			header_up X-Amnezia-Stats-Client {remote_host}
 
 			@missing_auth header !X-Amnezia-Stats-Auth
 			handle_response @missing_auth {

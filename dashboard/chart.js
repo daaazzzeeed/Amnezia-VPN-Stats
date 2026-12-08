@@ -1,6 +1,6 @@
 import { renderChart } from "./chart-renderer.js";
 import { clientColors, downloadColor, hostColors, trendColor, uploadColor } from "./colors.js";
-import { byId, legendLabel, setButtons } from "./dom.js";
+import { byId, legendLabel } from "./dom.js";
 import { clientName, destinationName, formatBytes, formatDuration, formatRange, text } from "./language.js";
 
 const noVolume = { download: 0, upload: 0, legacy: 0 };
@@ -70,11 +70,11 @@ export class TrafficChart {
     this.empty.textContent = text(this.byHost && direction !== "both" ? "noDirectionalData" : "noData");
 
     const chartMode = byId("chart-mode");
-    chartMode.querySelector('[data-mode="clients"]').hidden = Boolean(client);
-    chartMode.querySelector('[data-mode="hosts"]').disabled = !report.chart_hosts.length;
+    chartMode.querySelector('option[value="clients"]').disabled = Boolean(client);
+    chartMode.querySelector('option[value="hosts"]').disabled = !report.chart_hosts.length;
     byId("clear-chart-focus").hidden = !this.byHost || !report.chart_focus;
-    setButtons(chartMode, "mode", mode);
-    setButtons(byId("direction"), "direction", direction);
+    chartMode.value = mode;
+    byId("direction").value = direction;
 
     let legend;
     if (this.byHost || this.byClient) {

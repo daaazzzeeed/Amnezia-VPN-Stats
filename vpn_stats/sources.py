@@ -1,7 +1,100 @@
 import ipaddress
+import json
+import os
+import subprocess
+import time
 from collections import defaultdict
+from dataclasses import dataclass
+from functools import partial
+from typing import NamedTuple
 
-from .flow import Flow
+
+def vpn_output(container, *command):
+    if container:
+        command = ("docker", "exec", container, *command)
+    result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=5)
+    return result.stdout
+
+
+def container_namespace(container):
+    pid = vpn_output(None, "docker", "inspect", "--format", "{{.State.Pid}}", container).strip()
+    if int(pid) <= 0:
+        raise ValueError("The AWG container is stopped.")
+    return f"/proc/{pid}/ns/net"
+
+
+class ContainerNetwork:
+    def __init__(self, container):
+        self.container = container
+        self.accounting_namespace = None
+
+    def runner(self):
+        namespace_path = container_namespace(self.container)
+        namespace = os.stat(namespace_path).st_ino
+        run = partial(vpn_output, None, "nsenter", f"--net={namespace_path}", "--")
+        if namespace != self.accounting_namespace:
+            run("sysctl", "-q", "-w", "net.netfilter.nf_conntrack_acct=1")
+            self.accounting_namespace = namespace
+        return run
+
+
+@dataclass(frozen=True)
+class Peer:
+    name: str
+    address: str
+    handshake: int
+    received: int
+    sent: int
+
+
+def client_names(run, path):
+    entries = json.loads(run("cat", path))
+    if not isinstance(entries, list):
+        raise ValueError("The Amnezia clients table must contain a JSON list.")
+    names = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        key = entry.get("clientId")
+        info = entry.get("userData")
+        name = info.get("clientName") if isinstance(info, dict) else None
+        if isinstance(key, str) and isinstance(name, str) and name.strip():
+            names[key] = name.strip()
+    return names
+
+
+def allowed_addresses(value):
+    return [address for address in value.replace(",", " ").split() if address != "(none)"]
+
+
+def awg_snapshot(run, args, labels, names):
+    def read(field):
+        output = run(args.awg_bin, "show", args.interface, field)
+        return dict(line.split("\t", 1) for line in output.splitlines() if line)
+
+    transfers = read("transfer")
+    addresses = read("allowed-ips")
+    handshakes = read("latest-handshakes")
+    peers = {}
+    for key, transfer in transfers.items():
+        received, sent = map(int, transfer.split())
+        address = addresses.get(key, "").replace("(none)", "")
+        allowed = allowed_addresses(address)
+        first_ip = allowed[0].split("/", 1)[0] if allowed else ""
+        name = (
+            labels.get(key) or labels.get(first_ip) or names.get(key)
+            or first_ip or f"Клиент {key[:8]}"
+        )
+        peers[key] = Peer(name, address, int(handshakes.get(key, 0)), received, sent)
+    return int(time.time()), peers
+
+
+class Flow(NamedTuple):
+    protocol: str
+    client: str
+    client_port: int
+    host: str
+    port: int
 
 
 class MissingFlowCounters(ValueError):
@@ -12,9 +105,7 @@ def vpn_sources(addresses):
     exact = {}
     subnets = []
     for peer, allowed in addresses.items():
-        for value in allowed.replace(",", " ").split():
-            if value == "(none)":
-                continue
+        for value in allowed_addresses(allowed):
             network = ipaddress.ip_network(value, strict=False)
             if network.prefixlen == network.max_prefixlen:
                 exact[network.network_address] = peer
@@ -46,12 +137,10 @@ def parse_flows(output, exact, subnets):
     flows = {}
     uncounted = False
     for line in output.splitlines():
-        header, separator, original_text = line.partition(" src=")
-        if not separator:
+        parts = line.split(" src=", 2)
+        if len(parts) != 3:
             continue
-        original_text, separator, reply_text = original_text.partition(" src=")
-        if not separator:
-            continue
+        header, original_text, reply_text = parts
         original = flow_fields("src=" + original_text)
         header_fields = header.split()
         if "dst" not in original or len(header_fields) < 3:

@@ -8,6 +8,7 @@
   --muted: #a1adc4;
   --accent: #a79aff;
   --control: #101621;
+  --panel-padding: 19px;
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 16px;
   background: var(--background);
@@ -33,6 +34,10 @@ button {
   font: inherit;
   color: inherit;
   cursor: pointer;
+}
+button:disabled, .control:disabled {
+  opacity: .5;
+  cursor: default;
 }
 button:focus-visible, a:focus-visible, canvas:focus-visible, select:focus-visible,
 summary:focus-visible, input:focus-visible {
@@ -234,141 +239,38 @@ h1 {
   font-size: .8rem;
   font-weight: 550;
 }
-.filter-select, .period-picker summary, .ranking-search input {
+.control {
   min-width: 0;
   min-height: 38px;
   padding: 8px 11px;
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--text);
-  background-color: var(--control);
+  background: var(--control);
   font: inherit;
   font-size: .875rem;
   font-weight: 400;
 }
-.filter-select, .period-picker summary {
+.control:hover {
+  border-color: #52617c;
+}
+select.control {
   cursor: pointer;
 }
-.filter-select {
+select.control, input.control {
   width: 100%;
+}
+select.control {
   text-overflow: ellipsis;
 }
-.filter-select:hover, .period-picker summary:hover, .ranking-search input:hover {
-  border-color: #52617c;
-}
-.filter-select:disabled, .ranking-search input:disabled {
-  opacity: .55;
-  cursor: default;
-}
-.period-picker {
-  position: relative;
-  min-width: 0;
-}
-.period-picker summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  list-style: none;
-}
-.period-picker summary::-webkit-details-marker {
-  display: none;
-}
-#period-caption {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.period-picker.absolute-period #period-caption {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.period-picker summary::after {
-  content: "";
-  flex: 0 0 6px;
-  height: 6px;
-  margin-inline-end: 3px;
-  border: solid var(--muted);
-  border-width: 0 1px 1px 0;
-  transform: translateY(-2px) rotate(45deg);
-}
-.period-picker[open] summary {
-  border-color: var(--accent);
-}
-.period-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: max(100%, 248px);
-  padding: 12px;
-  border: 1px solid #38425a;
-  border-radius: 10px;
-  background: #171e2c;
-  box-shadow: 0 12px 25px #05080e80;
-}
-.period-menu p {
-  margin: 1px 2px 9px;
-}
-.period-presets {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
-}
-.period-menu button {
-  min-height: 36px;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--control);
-  font-size: .84rem;
-}
-.period-menu button:hover {
-  border-color: #52617c;
-  color: var(--text);
-}
-.period-menu button[aria-pressed="true"] {
-  border-color: #534887;
-  color: #e6dfff;
-  background: #282640;
-}
-.period-menu .custom-period {
-  width: 100%;
-  margin-top: 9px;
+.control.primary {
+  background: #5847b4;
+  border-color: #7465c3;
+  font-weight: 600;
 }
 .view-loading {
   padding: 21px;
-  border: 1px solid var(--border);
-  border-radius: 13px;
-  background: var(--surface);
   color: var(--muted);
-}
-.segmented {
-  display: inline-flex;
-  flex-shrink: 0;
-  padding: 4px;
-  border: 1px solid var(--border);
-  background: #101621;
-  border-radius: 9px;
-}
-.segmented button {
-  padding: 7px 12px;
-  border: 0;
-  border-radius: 6px;
-  font-size: .875rem;
-  white-space: nowrap;
-  background: transparent;
-  color: var(--muted);
-}
-.segmented button:hover {
-  color: var(--text);
-}
-.segmented button[aria-pressed="true"] {
-  background: #282640;
-  color: #e0d9ff;
-}
-.segmented button:disabled {
-  opacity: .48;
-  cursor: default;
 }
 .notice {
   margin: 0 0 16px;
@@ -385,7 +287,7 @@ h1 {
   gap: 13px;
   margin-bottom: 16px;
 }
-.metric, .panel {
+.metric, .panel, .view-loading {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 13px;
@@ -394,13 +296,9 @@ h1 {
   padding: 13px 15px 15px;
   min-width: 0;
 }
-.metric div {
-  display: flex;
-  gap: 8px;
-  align-items: center;
+.metric > span {
   color: var(--muted);
   font-size: .875rem;
-  line-height: 1.2;
 }
 .metric strong {
   display: block;
@@ -410,34 +308,9 @@ h1 {
   margin-top: 10px;
   font-variant-numeric: tabular-nums;
 }
-.metric-icon {
-  flex: 0 0 25px;
-  height: 25px;
-  display: grid;
-  place-items: center;
-  border-radius: 7px;
-  font-size: 1rem;
-}
-.violet {
-  color: #c0adff;
-  background: #2a2544;
-}
-.blue {
-  color: #86baff;
-  background: #202f4c;
-}
-.green {
-  color: #79dbbf;
-  background: #1d343c;
-}
-.amber {
-  color: #f3c888;
-  background: #3a3033;
-}
-
 .panel-header {
   align-items: center;
-  padding: 17px 19px 12px;
+  padding: 17px var(--panel-padding) 12px;
 }
 .chart-heading {
   flex-wrap: wrap;
@@ -458,7 +331,7 @@ h1 {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 0 19px 8px;
+  padding: 0 var(--panel-padding) 8px;
 }
 .chart-legend {
   display: flex;
@@ -469,10 +342,10 @@ h1 {
   font-size: .875rem;
 }
 .chart-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  max-width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 375px);
+  gap: 10px;
 }
 .series-label {
   display: inline-flex;
@@ -552,13 +425,13 @@ canvas {
   background: #1319259c;
 }
 .panel-note {
-  padding: 0 19px 14px;
+  padding: 0 var(--panel-padding) 14px;
   font-size: .81rem;
   line-height: 1.4;
   color: var(--muted);
 }
 .ranking-empty {
-  padding: 10px 19px 20px;
+  padding: 10px var(--panel-padding) 20px;
   color: var(--muted);
   font-size: .9rem;
 }
@@ -572,7 +445,7 @@ table {
   font-variant-numeric: tabular-nums;
 }
 th, td {
-  padding: 10px 19px;
+  padding: 10px var(--panel-padding);
   white-space: nowrap;
   border-top: 1px solid var(--border);
   font-size: .875rem;
@@ -587,12 +460,10 @@ td:first-child {
 }
 .destination-hostname {
   max-width: 28ch;
-  margin: 3px 0 0 14px;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: 400;
 }
-.destination-source {
+.destination-hostname, .destination-source {
   margin: 3px 0 0 14px;
   font-weight: 400;
 }
@@ -619,17 +490,6 @@ td:first-child {
   max-width: min(42ch, 50vw);
   white-space: normal;
   overflow-wrap: anywhere;
-}
-.clear-chart-focus {
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: #101621;
-  font-size: .875rem;
-  color: var(--muted);
-}
-.clear-chart-focus:hover {
-  color: var(--text);
 }
 .download-cell {
   color: #a3caff;
@@ -661,7 +521,7 @@ td:first-child {
   align-items: center;
   justify-content: space-between;
   gap: 8px 20px;
-  padding: 10px 19px;
+  padding: 10px var(--panel-padding);
   font-size: .81rem;
   color: var(--muted);
 }
@@ -671,10 +531,6 @@ td:first-child {
 }
 .ranking-pages {
   border-top: 1px solid var(--border);
-}
-.ranking-pages button:disabled {
-  opacity: .48;
-  cursor: default;
 }
 .share {
   display: flex;
@@ -697,9 +553,9 @@ td:first-child {
 }
 .diagnostics-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
   gap: 10px;
-  padding: 17px 19px 12px;
+  padding: 17px var(--panel-padding) 12px;
 }
 .diagnostics-block {
   padding: 12px 13px;
@@ -767,31 +623,6 @@ dialog::backdrop {
 #absolute-range {
   grid-template-columns: 1fr;
 }
-.range-inputs label {
-  display: grid;
-  gap: 6px;
-  color: var(--muted);
-  font-size: .875rem;
-}
-.range-inputs input, .range-inputs select {
-  width: 100%;
-  min-width: 0;
-  padding: 9px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: #101621;
-  color: var(--text);
-  font: inherit;
-}
-.range-inputs select, .filter-select {
-  appearance: none;
-  padding-right: 30px;
-  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
-    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
-  background-size: 5px 5px;
-  background-repeat: no-repeat;
-}
 #range-timezone, #range-error {
   font-size: .85rem;
 }
@@ -804,18 +635,6 @@ dialog::backdrop {
   gap: 8px;
   width: 100%;
 }
-.range-actions button {
-  padding: 8px 12px;
-  background: #101621;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  font-size: .875rem;
-}
-.range-actions button[type="submit"] {
-  background: #5645ad;
-  border-color: #7465c3;
-}
-
 @media (max-width: 1000px) {
   body {
     grid-template-columns: 190px minmax(0, 1fr);
@@ -825,9 +644,6 @@ dialog::backdrop {
   }
   .metric {
     padding-inline: 11px;
-  }
-  .diagnostics-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 760px), (max-width: 980px) and (orientation: landscape) and (pointer: coarse) {
@@ -912,24 +728,22 @@ dialog::backdrop {
     flex: 1 1 100%;
     gap: 9px;
   }
-  .filter-select, .ranking-search input, .range-inputs input, .range-inputs select {
+  .control {
     min-height: 44px;
+  }
+  input.control, select.control {
     font-size: 1rem;
-  }
-  .period-picker summary, .period-menu button, .range-actions button {
-    min-height: 44px;
-  }
-  .chart-options {
-    gap: 10px;
   }
 }
 @media (max-width: 530px) {
+  :root {
+    --panel-padding: 12px;
+  }
   .metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
   .panel-header {
-    padding-inline: 12px;
     gap: 10px;
   }
   .ranking .panel-header {
@@ -944,29 +758,10 @@ dialog::backdrop {
   .ranking-search {
     flex: 1 1 165px;
   }
-  .chart-key, .table-note, .ranking-pages {
-    padding-inline: 12px;
-  }
   .chart-frame {
     margin-inline: 8px;
   }
-  .segmented button {
-    padding-inline: 7px;
-  }
-  .chart-options .segmented {
-    flex-wrap: wrap;
-  }
-  .chart-options .segmented button {
-    flex: 1 1 auto;
-    font-size: .8125rem;
-  }
-  .diagnostics-grid {
-    grid-template-columns: minmax(0, 1fr);
-    padding-inline: 12px;
-  }
-  .panel-note {
-    padding-inline: 12px;
-  }
+
 }
 @media (max-width: 640px) {
   .ranking .table-wrap {

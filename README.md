@@ -53,33 +53,20 @@ Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Choose **Русский**
 
 ### Public HTTPS access
 
-The optional Caddy proxy publishes the dashboard at `/monitor/` on TCP port 443. Caddy obtains and renews the domain's Let's Encrypt certificate using TLS-ALPN. The Python service listens on loopback and handles sign-in and sessions.
+The optional Caddy proxy publishes `/monitor/` on TCP 443. It renews the domain's certificate using TLS-ALPN. The Python service handles sign-in and sessions.
 
-Add `"auth_db": "/var/lib/amnezia-vpn-stats/auth.sqlite3"` to your existing `settings.json`. Set the initial password and deploy the dashboard before enabling the proxy.
+Point the domain at the VPS and open TCP 443. Install Caddy at `/opt/amnezia-vpn-stats-web/bin/caddy`. Copy [`.env.example`](.env.example) to `.env` and set `DASHBOARD_DOMAIN`. If you change `port` in `settings.json`, use the same `DASHBOARD_PORT` in `.env`.
+
+Add `"auth_db": "/var/lib/amnezia-vpn-stats/auth.sqlite3"` to `settings.json`. Set the dashboard password, then install the environment file and deploy.
 
 ```sh
 sudo python3 main.py --auth-db /var/lib/amnezia-vpn-stats/auth.sqlite3 --set-password
+sudo install -d -m 0750 /etc/amnezia-vpn-stats-web
+sudo install -m 0600 .env /etc/amnezia-vpn-stats-web/.env
 sudo ./deploy.sh settings.json
 ```
 
-Point the domain's DNS record at the VPS. Install Caddy at `/opt/amnezia-vpn-stats-web/bin/caddy`, the supplied `deploy/Caddyfile` in `/etc/amnezia-vpn-stats-web/`, and `deploy/amnezia-vpn-stats-web.service` in `/etc/systemd/system/`. In `/etc/amnezia-vpn-stats-web/settings`, set `DASHBOARD_DOMAIN` to the hostname. Set `DASHBOARD_PORT` if the dashboard uses a port other than 8765.
-
-```ini
-DASHBOARD_DOMAIN=dashboard.example.com
-```
-
-Open TCP port 443 and run the following commands.
-
-```sh
-sudo systemctl daemon-reload
-sudo systemctl enable --now amnezia-vpn-stats-web
-```
-
-If updating a Basic Auth installation, set up the dashboard password before replacing the Caddy configuration and unit. After replacing them, run `sudo systemctl restart amnezia-vpn-stats-web` to activate the browser sign-in form.
-
-To migrate an IP-based proxy, replace the `DASHBOARD_IP` setting with `DASHBOARD_DOMAIN`, install the new Caddyfile, and restart `amnezia-vpn-stats-web`.
-
-Open `https://dashboard.example.com/monitor/` on your domain and sign in. The site root redirects to `/monitor/`. Each device stays signed in for up to 14 days. Open **Access** in the dashboard to change the password or sign out. Changing the password signs out other sessions. To recover access, install `deploy/amnezia-dashboard-password` in `/usr/local/sbin/` with mode 0755 and run `sudo amnezia-dashboard-password`. The recovery command prompts for a new password and ends all sessions.
+Open `https://dashboard.example.com/monitor/` on your domain. Use **Access** to change the password or sign out. Use `sudo amnezia-dashboard-password` to recover access. Changing the password ends the other browser sessions, and recovery ends all sessions.
 
 ### Update
 
@@ -90,14 +77,16 @@ git pull --ff-only
 sudo ./deploy.sh
 ```
 
-To apply proxy configuration changes for an existing HTTPS deployment, install the new Caddyfile and restart the proxy.
+The installer updates the collector and any configured HTTPS proxy. On the first update it moves the old proxy `settings` file to `.env` in the same directory.
 
-```sh
-sudo install -m 0644 deploy/Caddyfile /etc/amnezia-vpn-stats-web/Caddyfile
-sudo systemctl restart amnezia-vpn-stats-web
-```
+| What to edit or inspect | VPS path |
+| --- | --- |
+| Domain and proxy port | `/etc/amnezia-vpn-stats-web/.env` |
+| VPN interface, capture, and history settings | `/etc/amnezia-vpn-stats/settings.json` |
+| Traffic history | `/var/lib/amnezia-vpn-stats/traffic.sqlite3` |
+| Password hash and browser sessions | The SQLite file set in `auth_db` |
 
-The installed configuration lives at `/etc/amnezia-vpn-stats/settings.json`. The default database lives at `/var/lib/amnezia-vpn-stats/traffic.sqlite3`. The installer reuses both on updates. To replace settings, pass the path to a new JSON file. To keep using an existing SQLite database from a manual installation, set `db` to its absolute path before deployment.
+Pass a JSON path to `./deploy.sh` to replace the installed app settings. To reuse an existing history file, set `db` to its absolute path.
 
 ## Screenshots
 
@@ -165,14 +154,14 @@ For manual operation on the VPS, run `python3 main.py --config settings.json`. U
 | `main.py`, `vpn_stats/app.py` | Entry point and worker startup |
 | `vpn_stats/settings.py`, `vpn_stats/web.py` | Configuration and HTTP routes |
 | `vpn_stats/auth.py` | Dashboard password and session storage |
-| `vpn_stats/collector.py`, `vpn_stats/awg.py`, `vpn_stats/conntrack.py` | AWG and conntrack collection |
+| `vpn_stats/collector.py`, `vpn_stats/sources.py` | Sampling loop, AWG, conntrack, and Docker commands |
 | `vpn_stats/capture.py`, `vpn_stats/packets.py`, `vpn_stats/protocols/` | Packet capture and metadata parsing |
 | `vpn_stats/observations.py`, `vpn_stats/resolver.py` | Match names to flows and look up reverse DNS |
 | `vpn_stats/services.py`, `vpn_stats/data/` | Apply and maintain domain and service network rules |
 | `vpn_stats/storage.py` | SQLite schema, writes, and retention |
 | `vpn_stats/reports.py`, `vpn_stats/destination_report.py`, `vpn_stats/periods.py` | Time ranges, chart data, and rankings |
 | `dashboard/` | Interface, charts, rankings, and translations |
-| `deploy.sh` | VPS installation and updates through systemd |
+| `deploy.sh`, `deploy/` | Installation, systemd units, and public HTTPS |
 
 To add a service, edit `vpn_stats/data/domains.json`. A domain matches itself and its subdomains. A more specific domain takes precedence. Put address ranges owned by a single service in `vpn_stats/data/networks.json`.
 

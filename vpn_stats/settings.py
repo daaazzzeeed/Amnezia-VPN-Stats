@@ -3,32 +3,38 @@ import json
 from pathlib import Path
 
 
+SETTINGS = {
+    "port": (int, 8765, "Dashboard port"),
+    "db": (Path, Path("traffic.sqlite3"), "Traffic history database"),
+    "auth_db": (Path, None, "Dashboard password and session database"),
+    "interface": (str, "awg0", "AmneziaWG interface"),
+    "container": (str, None, "Docker container running AmneziaWG"),
+    "awg_bin": (str, "awg", "AmneziaWG command"),
+    "hosts": (bool, False, "Collect destination IPs from conntrack snapshots"),
+    "conntrack_bin": (str, "conntrack", "Conntrack command"),
+    "conntrack_on_host": (bool, False, "Run the host's conntrack in the container's network namespace"),
+    "interval": (int, 15, "Sampling interval in seconds"),
+    "retention_days": (int, 30, "Days of traffic history to keep"),
+    "labels": (Path, None, "JSON file mapping VPN addresses or peer keys to names"),
+    "clients_table": (str, None, "Path to Amnezia's client names table"),
+    "resolve_hostnames": (bool, False, "Look up destination PTR records"),
+    "capture_metadata": (bool, False, "Observe DNS and TLS/QUIC hostnames on AWG"),
+    "tcpdump_bin": (str, "tcpdump", "Packet capture command"),
+}
+
+
 def read_settings(path):
-    expected_types = {
-        "port": (int,),
-        "db": (str,),
-        "auth_db": (str, type(None)),
-        "interface": (str,),
-        "container": (str, type(None)),
-        "awg_bin": (str,),
-        "hosts": (bool,),
-        "conntrack_bin": (str,),
-        "conntrack_on_host": (bool,),
-        "interval": (int,),
-        "retention_days": (int,),
-        "labels": (str, type(None)),
-        "clients_table": (str, type(None)),
-        "resolve_hostnames": (bool,),
-        "capture_metadata": (bool,),
-        "tcpdump_bin": (str,),
-    }
     settings = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(settings, dict):
         raise ValueError("The settings file must contain a JSON object.")
     for key, value in settings.items():
-        if key not in expected_types:
+        if key not in SETTINGS:
             raise ValueError(f"Unknown setting: {key}")
-        if type(value) not in expected_types[key] or value == "":
+        value_type, default, _ = SETTINGS[key]
+        if value is None and default is None:
+            continue
+        json_type = str if value_type is Path else value_type
+        if type(value) is not json_type or value == "":
             raise ValueError(f"Invalid value for setting: {key}")
     return settings
 
@@ -39,24 +45,11 @@ def parse_args():
     config, _ = config_parser.parse_known_args()
 
     parser = argparse.ArgumentParser(description="AmneziaWG monitoring service", parents=[config_parser])
-    parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--db", type=Path, default=Path("traffic.sqlite3"))
-    parser.add_argument("--auth-db", type=Path, help="SQLite database for the dashboard password and sessions")
-    parser.add_argument("--set-password", action="store_true", help="set the dashboard password and end existing sessions")
-    parser.add_argument("--interface", default="awg0")
-    parser.add_argument("--container", help="Docker container running AmneziaWG")
-    parser.add_argument("--awg-bin", default="awg")
-    parser.add_argument("--hosts", action="store_true", help="collect destination IPs from conntrack snapshots")
-    parser.add_argument("--conntrack-bin", default="conntrack")
-    parser.add_argument("--conntrack-on-host", action="store_true",
-                        help="use the host's conntrack in the AWG container's network namespace")
-    parser.add_argument("--interval", type=int, default=15)
-    parser.add_argument("--retention-days", type=int, default=30)
-    parser.add_argument("--labels", type=Path, help="JSON file mapping VPN addresses or peer keys to names")
-    parser.add_argument("--clients-table", help="path to the Amnezia clientsTable in the AWG installation")
-    parser.add_argument("--resolve-hostnames", action="store_true", help="look up destination PTR records")
-    parser.add_argument("--capture-metadata", action="store_true", help="observe DNS and TLS/QUIC hostnames on AWG")
-    parser.add_argument("--tcpdump-bin", default="tcpdump")
+    for key, (value_type, default, description) in SETTINGS.items():
+        flag = "--" + key.replace("_", "-")
+        argument = {"action": "store_true"} if value_type is bool else {"type": value_type}
+        parser.add_argument(flag, default=default, help=description, **argument)
+    parser.add_argument("--set-password", action="store_true", help="set the password and end existing sessions")
     parser.add_argument("--check-config", action="store_true", help="validate settings and print the configured port")
 
     if config.config:

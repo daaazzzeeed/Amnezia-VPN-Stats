@@ -47,7 +47,7 @@ export function setLanguage(value) {
 }
 
 export function text(key) {
-  return messages[language][key];
+  return messages[key][language === "en" ? 1 : 0];
 }
 
 export function clientName(client) {

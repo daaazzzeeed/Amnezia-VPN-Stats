@@ -8,7 +8,7 @@ import time
 import dpkt
 
 from .packets import TCP_PORTS, PacketObserver
-from .system_tools import container_namespace
+from .sources import container_namespace
 
 PCAP_LINKTYPE_RAW = 101
 TCP_DESTINATIONS = "(" + " or ".join(f"tcp dst port {port}" for port in TCP_PORTS) + ")"

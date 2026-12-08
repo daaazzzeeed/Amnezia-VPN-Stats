@@ -36,15 +36,24 @@ def session_hash(token):
     return hashlib.sha256(token.encode("ascii")).digest()
 
 
+def issue_session(db, digest, now):
+    token = secrets.token_urlsafe(32)
+    inserted = db.execute("""
+        INSERT INTO sessions (token, expires)
+        SELECT ?, ? FROM password WHERE id = 1 AND digest = ?
+    """, (session_hash(token), now + SESSION_SECONDS, digest)).rowcount
+    return token if inserted else None
+
+
 class AuthStore:
     def __init__(self, path):
         self.path = path
 
     def password_record(self):
-        if not self.path.is_file():
-            raise ValueError("Dashboard password has not been set. Run main.py --set-password.")
-        with database(self.path) as db:
-            record = db.execute("SELECT salt, digest, iterations FROM password WHERE id = 1").fetchone()
+        record = None
+        if self.path.is_file():
+            with database(self.path) as db:
+                record = db.execute("SELECT salt, digest, iterations FROM password WHERE id = 1").fetchone()
         if record is None:
             raise ValueError("Dashboard password has not been set. Run main.py --set-password.")
         return record
@@ -87,14 +96,9 @@ class AuthStore:
         if digest is None:
             return None
         now = int(time.time())
-        token = secrets.token_urlsafe(32)
         with database(self.path) as db:
             db.execute("DELETE FROM sessions WHERE expires <= ?", (now,))
-            inserted = db.execute("""
-                INSERT INTO sessions (token, expires)
-                SELECT ?, ? FROM password WHERE id = 1 AND digest = ?
-            """, (session_hash(token), now + SESSION_SECONDS, digest)).rowcount
-        return token if inserted else None
+            return issue_session(db, digest, now)
 
     def has_session(self, token):
         if not token:
@@ -111,7 +115,6 @@ class AuthStore:
             return None
         replacement = new_password_record(password)
         now = int(time.time())
-        new_token = secrets.token_urlsafe(32)
         with database(self.path) as db:
             updated = db.execute("""
                 UPDATE password SET salt = ?, digest = ?, iterations = ?
@@ -122,11 +125,7 @@ class AuthStore:
             if not updated:
                 return None
             db.execute("DELETE FROM sessions")
-            db.execute(
-                "INSERT INTO sessions (token, expires) VALUES (?, ?)",
-                (session_hash(new_token), now + SESSION_SECONDS),
-            )
-        return new_token
+            return issue_session(db, replacement[1], now)
 
     def logout(self, token):
         if token:

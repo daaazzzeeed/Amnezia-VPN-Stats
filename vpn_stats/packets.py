@@ -3,13 +3,14 @@ from collections import OrderedDict
 
 import dpkt
 
-from .flow import Flow
 from .observations import remember_recent
 from .protocols.cleartext import HTTP_METHODS, WHATSAPP_STARTS, http_host, whatsapp_handshake
 from .protocols.dns import dns_addresses, parse_dns
 from .protocols.handshake import (
     MAX_HELLO, client_hello_name, quic_crypto, quic_initial, tls_server_name,
 )
+
+from .sources import Flow
 
 TCP_PORTS = (80, 443, 5222, 5223, 5228, 5229, 5230, 8443)
 HANDSHAKE_BUFFER = MAX_HELLO + 2048

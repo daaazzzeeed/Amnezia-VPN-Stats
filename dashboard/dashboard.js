@@ -1,10 +1,9 @@
 import { TrafficChart } from "./chart.js";
-import { renderClientFilter, renderClientRanking } from "./clients.js";
-import { renderDestinations } from "./destinations.js";
 import { renderDiagnostics } from "./diagnostics.js";
 import { byId } from "./dom.js";
 import { loadFilters, saveFilters } from "./filters.js";
 import { clientName, formatBytes, formatClock, formatDuration, preferredLanguage, setLanguage, text } from "./language.js";
+import { renderClientFilter, renderClientRanking, renderDestinations } from "./rankings.js";
 import { periodPicker } from "./range.js";
 
 const sectionTitles = {
@@ -191,20 +190,13 @@ byId("client-sort").addEventListener("change", (event) => {
   changeFilters({ clientSort: event.target.value });
   if (report) renderClientRanking(report, filters.clientSort, filters.client);
 });
-byId("chart-mode").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-mode]");
-  if (!button || button.disabled || button.hidden || !report) return;
-  changeFilters({ mode: button.dataset.mode });
-  chart.clearTooltip();
-  chart.update(report, filters);
-});
-byId("direction").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-direction]");
-  if (!button || !report) return;
-  changeFilters({ direction: button.dataset.direction });
-  chart.clearTooltip();
-  chart.update(report, filters);
-});
+for (const [id, filter] of [["chart-mode", "mode"], ["direction", "direction"]]) {
+  byId(id).addEventListener("change", (event) => {
+    changeFilters({ [filter]: event.target.value });
+    chart.clearTooltip();
+    if (report) chart.update(report, filters);
+  });
+}
 byId("sort").addEventListener("change", (event) => {
   changeFilters({ sort: event.target.value, page: 1 });
   refresh();

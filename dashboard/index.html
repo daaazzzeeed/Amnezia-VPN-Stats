@@ -24,7 +24,7 @@
       <a class="account-link" id="account-link" href="account" data-text="accessSettings" hidden></a>
       <div class="sidebar-settings">
         <label for="language" data-text="language"></label>
-        <select id="language" class="filter-select" data-label="language">
+        <select id="language" class="control" data-label="language">
           <option value="ru" lang="ru">Русский</option>
           <option value="en" lang="en">English</option>
         </select>
@@ -45,31 +45,23 @@
       <div class="global-filters" role="group" data-label="globalFilters">
         <label class="filter-field">
           <span data-text="clientColumn"></span>
-          <select id="client-filter" class="filter-select" disabled>
+          <select id="client-filter" class="control" disabled>
             <option value="" data-text="allClients"></option>
           </select>
         </label>
-        <div class="filter-field">
-          <span id="period-label" data-text="period"></span>
-          <details class="period-picker" id="period-picker">
-            <summary aria-labelledby="period-label period-caption">
-              <span id="period-caption"></span>
-            </summary>
-            <div class="period-menu" id="periods">
-              <p data-text="periodPresets"></p>
-              <div class="period-presets" role="group" data-label="periodPresets">
-                <button type="button" data-period="15m" data-text="15m" aria-pressed="false"></button>
-                <button type="button" data-period="1h" data-text="1h" aria-pressed="false"></button>
-                <button type="button" data-period="6h" data-text="6h" aria-pressed="false"></button>
-                <button type="button" data-period="12h" data-text="12h" aria-pressed="false"></button>
-                <button type="button" data-period="24h" data-text="24h" aria-pressed="false"></button>
-                <button type="button" data-period="7d" data-text="7d" aria-pressed="false"></button>
-              </div>
-              <button type="button" class="custom-period" data-period="custom" data-text="customRange"
-                aria-haspopup="dialog" aria-pressed="false"></button>
-            </div>
-          </details>
-        </div>
+        <label class="filter-field">
+          <span data-text="period"></span>
+          <select id="period-picker" class="control">
+            <option value="15m" data-text="15m"></option>
+            <option value="1h" data-text="1h"></option>
+            <option value="6h" data-text="6h"></option>
+            <option value="12h" data-text="12h"></option>
+            <option value="24h" data-text="24h"></option>
+            <option value="7d" data-text="7d"></option>
+            <option value="custom-current" id="custom-current" hidden></option>
+            <option value="custom" data-text="customRange"></option>
+          </select>
+        </label>
       </div>
     </header>
 
@@ -79,19 +71,19 @@
     <div data-view="overview" hidden>
       <section class="metrics" data-label="periodTotals">
         <div class="metric">
-          <div><span class="metric-icon violet" aria-hidden="true">∿</span><span data-text="totalTraffic"></span></div>
+          <span data-text="totalTraffic"></span>
           <strong id="total">—</strong>
         </div>
         <div class="metric">
-          <div><span class="metric-icon blue" aria-hidden="true">↓</span><span data-text="download"></span></div>
+          <span data-text="download"></span>
           <strong id="download">—</strong>
         </div>
         <div class="metric">
-          <div><span class="metric-icon green" aria-hidden="true">↑</span><span data-text="upload"></span></div>
+          <span data-text="upload"></span>
           <strong id="upload">—</strong>
         </div>
         <div class="metric">
-          <div><span class="metric-icon amber" aria-hidden="true">◷</span><span id="active-label" data-text="clientsActive"></span></div>
+          <span id="active-label" data-text="clientsActive"></span>
           <strong id="active">—</strong>
         </div>
       </section>
@@ -103,27 +95,27 @@
             <p id="chart-meta"></p>
           </div>
           <div class="chart-options">
-            <div class="filter-field">
-              <span id="chart-mode-label" data-text="chartMode"></span>
-              <div class="segmented" id="chart-mode" role="group" aria-labelledby="chart-mode-label">
-                <button type="button" data-mode="clients" data-text="byClient" aria-pressed="true"></button>
-                <button type="button" data-mode="hosts" data-text="byHost" aria-pressed="false"></button>
-                <button type="button" data-mode="all" data-text="allTraffic" aria-pressed="false"></button>
-              </div>
-            </div>
-            <div class="filter-field">
-              <span id="direction-label" data-text="direction"></span>
-              <div class="segmented" id="direction" role="group" aria-labelledby="direction-label">
-                <button type="button" data-direction="both" data-text="bothDirections" aria-pressed="true"></button>
-                <button type="button" data-direction="download" data-text="download" aria-pressed="false"></button>
-                <button type="button" data-direction="upload" data-text="upload" aria-pressed="false"></button>
-              </div>
-            </div>
+            <label class="filter-field">
+              <span data-text="chartMode"></span>
+              <select id="chart-mode" class="control">
+                <option value="clients" data-text="byClient"></option>
+                <option value="hosts" data-text="byHost"></option>
+                <option value="all" data-text="allTraffic"></option>
+              </select>
+            </label>
+            <label class="filter-field">
+              <span data-text="direction"></span>
+              <select id="direction" class="control">
+                <option value="both" data-text="bothDirections"></option>
+                <option value="download" data-text="download"></option>
+                <option value="upload" data-text="upload"></option>
+              </select>
+            </label>
           </div>
         </header>
         <div class="chart-key">
           <div class="chart-legend" id="legend" data-label="legend"></div>
-          <button type="button" class="clear-chart-focus" id="clear-chart-focus" data-text="allDestinations" hidden></button>
+          <button type="button" class="control" id="clear-chart-focus" data-text="allDestinations" hidden></button>
         </div>
         <div class="chart-frame" id="chart-frame">
           <canvas id="traffic-chart" tabindex="0" data-label="chartKeyboard"></canvas>
@@ -143,7 +135,7 @@
         </div>
         <label class="filter-field ranking-sort">
           <span data-text="sortLabel"></span>
-          <select id="client-sort" class="filter-select">
+          <select id="client-sort" class="control">
             <option value="bytes" data-text="byTraffic"></option>
             <option value="download" data-text="sortDownload"></option>
             <option value="upload" data-text="sortUpload"></option>
@@ -172,12 +164,12 @@
       <header class="panel-header table-controls">
         <label class="filter-field ranking-search">
           <span data-text="searchLabel"></span>
-          <input type="search" id="destination-search" maxlength="253" spellcheck="false" autocomplete="off"
+          <input class="control" type="search" id="destination-search" maxlength="253" spellcheck="false" autocomplete="off"
             data-placeholder="destinationSearch">
         </label>
         <label class="filter-field ranking-sort">
           <span data-text="sortLabel"></span>
-          <select id="sort" class="filter-select">
+          <select id="sort" class="control">
             <option value="bytes" data-text="byTraffic"></option>
             <option value="download" data-text="sortDownload"></option>
             <option value="upload" data-text="sortUpload"></option>
@@ -207,9 +199,9 @@
       </div>
       <nav class="ranking-pages" id="ranking-pages" data-label="rankingPages" hidden>
         <p id="ranking-count" role="status"></p>
-        <div class="segmented">
-          <button type="button" id="ranking-prev" data-text="previousPage" disabled></button>
-          <button type="button" id="ranking-next" data-text="nextPage" disabled></button>
+        <div>
+          <button type="button" class="control" id="ranking-prev" data-text="previousPage" disabled></button>
+          <button type="button" class="control" id="ranking-next" data-text="nextPage" disabled></button>
         </div>
       </nav>
       <p id="ranking-legacy" class="panel-note" data-text="legacyTable" hidden></p>
@@ -237,14 +229,17 @@
   <dialog id="range-dialog" aria-labelledby="range-title">
     <form id="range-form" novalidate>
       <h2 id="range-title" data-text="customRange"></h2>
-      <div class="segmented" id="range-modes" role="group" data-label="rangeMode">
-        <button type="button" data-range="relative" data-text="relative" aria-pressed="true"></button>
-        <button type="button" data-range="absolute" data-text="absolute" aria-pressed="false"></button>
-      </div>
+      <label class="filter-field">
+        <span data-text="rangeMode"></span>
+        <select id="range-mode" class="control">
+          <option value="relative" data-text="relative"></option>
+          <option value="absolute" data-text="absolute"></option>
+        </select>
+      </label>
       <div id="relative-range" class="range-inputs">
-        <label><span data-text="duration"></span><input type="number" id="range-amount" min="1" step="1" value="2" inputmode="numeric"></label>
-        <label><span data-text="unit"></span>
-          <select id="range-unit">
+        <label class="filter-field"><span data-text="duration"></span><input class="control" type="number" id="range-amount" min="1" step="1" value="2" inputmode="numeric"></label>
+        <label class="filter-field"><span data-text="unit"></span>
+          <select class="control" id="range-unit">
             <option value="60" data-text="minutes"></option>
             <option value="3600" data-text="hours" selected></option>
             <option value="86400" data-text="days"></option>
@@ -253,14 +248,14 @@
         </label>
       </div>
       <div id="absolute-range" class="range-inputs" hidden>
-        <label><span data-text="start"></span><input type="datetime-local" id="range-start"></label>
-        <label><span data-text="end"></span><input type="datetime-local" id="range-end"></label>
+        <label class="filter-field"><span data-text="start"></span><input class="control" type="datetime-local" id="range-start"></label>
+        <label class="filter-field"><span data-text="end"></span><input class="control" type="datetime-local" id="range-end"></label>
       </div>
       <p id="range-timezone" class="muted"></p>
       <p id="range-error" role="alert" hidden></p>
       <div class="range-actions">
-        <button type="button" id="cancel-range" data-text="cancel"></button>
-        <button type="submit" data-text="apply"></button>
+        <button type="button" class="control" id="cancel-range" data-text="cancel"></button>
+        <button type="submit" class="control primary" data-text="apply"></button>
       </div>
     </form>
   </dialog>

@@ -28,9 +28,6 @@
 .access-card {
   width: 100%;
   padding: clamp(20px, 5vw, 30px);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
 }
 .access-card h1 {
   font-size: 1.55rem;
@@ -48,22 +45,10 @@
   padding: 0;
   clip-path: inset(50%);
 }
-.access-field {
-  display: grid;
-  gap: 6px;
-  color: var(--muted);
-  font-size: .875rem;
+.access-card .control {
+  min-height: 44px;
 }
-.access-field input {
-  width: 100%;
-  min-width: 0;
-  min-height: 46px;
-  padding: 9px 11px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--control);
-  color: var(--text);
-  font: inherit;
+.access-card input.control {
   font-size: 1rem;
 }
 .password-control {
@@ -73,28 +58,6 @@
 }
 .password-toggle {
   justify-self: start;
-  min-height: 44px;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--control);
-  color: var(--text);
-  font-size: .84rem;
-}
-.password-toggle:hover {
-  border-color: var(--accent);
-}
-.access-primary {
-  min-height: 46px;
-  padding: 9px 12px;
-  border: 1px solid #7465c3;
-  border-radius: 8px;
-  background: #5847b4;
-  font-weight: 600;
-}
-.access-page button:disabled {
-  opacity: .55;
-  cursor: default;
 }
 .access-feedback {
   padding: 8px 10px;

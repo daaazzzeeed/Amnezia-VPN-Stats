@@ -1,4 +1,4 @@
-import { byId, setButtons } from "./dom.js";
+import { byId } from "./dom.js";
 import { formatDuration, formatRange, text } from "./language.js";
 
 export const presetPeriods = ["15m", "1h", "6h", "12h", "24h", "7d"];
@@ -29,18 +29,16 @@ function localInputValue(timestamp) {
 
 function rangePicker(onApply) {
   const dialog = byId("range-dialog");
-  const modes = byId("range-modes");
+  const mode = byId("range-mode");
   const amount = byId("range-amount");
   const unit = byId("range-unit");
   const startInput = byId("range-start");
   const endInput = byId("range-end");
   const error = byId("range-error");
-  let mode = "relative";
 
   function selectMode(value) {
-    mode = value;
-    const relative = mode === "relative";
-    setButtons(modes, "range", mode);
+    mode.value = value;
+    const relative = value === "relative";
     byId("relative-range").hidden = !relative;
     byId("absolute-range").hidden = relative;
     byId("range-timezone").hidden = relative;
@@ -48,7 +46,7 @@ function rangePicker(onApply) {
   }
 
   function readRange() {
-    if (mode === "relative") {
+    if (mode.value === "relative") {
       const duration = amount.valueAsNumber * Number(unit.value);
       const range = Number.isSafeInteger(amount.valueAsNumber) ? savedRange({ duration }) : null;
       if (!range) throw new Error("invalidDuration");
@@ -61,10 +59,7 @@ function rangePicker(onApply) {
     return range;
   }
 
-  modes.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-range]");
-    if (button) selectMode(button.dataset.range);
-  });
+  mode.addEventListener("change", () => selectMode(mode.value));
   byId("range-form").addEventListener("submit", (event) => {
     event.preventDefault();
     let range;
@@ -99,44 +94,27 @@ function rangePicker(onApply) {
 
 export function periodPicker(onSelect, getReport, getCustomRange) {
   const picker = byId("period-picker");
-  const summary = picker.querySelector("summary");
-  const presets = byId("periods");
+  const current = byId("custom-current");
   const openRange = rangePicker((range) => onSelect("custom", range));
+  let selection = "24h";
 
-  function closePicker() {
-    picker.open = false;
-    summary.focus();
-  }
-
-  presets.addEventListener("click", (event) => {
-    const button = event.target.closest("[data-period]");
-    if (!button) return;
-    closePicker();
-    const period = button.dataset.period;
-    if (period === "custom") openRange(getReport(), getCustomRange());
-    else onSelect(period);
-  });
-  picker.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !picker.open) return;
-    event.preventDefault();
-    closePicker();
-  });
-  picker.addEventListener("focusout", (event) => {
-    if (event.relatedTarget && !picker.contains(event.relatedTarget)) picker.open = false;
-  });
-  document.addEventListener("pointerdown", (event) => {
-    if (picker.open && !picker.contains(event.target)) picker.open = false;
-  });
-
-  return function renderPeriod(period, customRange) {
-    let caption = text(period);
-    if (period === "custom") {
-      caption = customRange.duration
-        ? formatDuration(customRange.duration) : formatRange(customRange.start, customRange.end);
+  picker.addEventListener("change", () => {
+    if (picker.value === "custom") {
+      picker.value = selection;
+      openRange(getReport(), getCustomRange());
+    } else {
+      onSelect(picker.value);
     }
-    picker.classList.toggle("absolute-period", period === "custom" && customRange.start !== undefined);
-    byId("period-caption").textContent = caption;
-    summary.title = caption;
-    setButtons(presets, "period", period);
+  });
+
+  return function renderPeriod(period, custom) {
+    const isCustom = period === "custom";
+    current.hidden = !isCustom;
+    if (isCustom) {
+      current.textContent = custom.duration ? formatDuration(custom.duration) : formatRange(custom.start, custom.end);
+    }
+    selection = isCustom ? current.value : period;
+    picker.value = selection;
+    picker.title = picker.selectedOptions[0].textContent;
   };
 }
